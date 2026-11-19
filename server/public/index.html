@@ -3160,6 +3160,26 @@ if (window.bcast) setTimeout(() => {
           <button class="btn-connect" style="width:100%;margin-top:12px" onclick="saveRouletteTemplates()">💾 문구 저장</button>
         </div>
 
+        <div class="card" id="rlBoostCard">
+          <div class="card-title"><span>🔥 확률 UP 타임</span><span id="rlBoostPill" class="hint" style="margin:0;font-weight:700"></span></div>
+          <p class="hint">항목에 🔥 를 체크해두고 방송 중에 켜면, 정한 시간 동안 그 항목 확률이 배수만큼 올라가요. DJ가 채팅으로 <b>!<span id="rlBoostCmdShow">룰렛이벤트</span> [분]</b> 으로 켜고 <b>!<span id="rlBoostCmdShow2">룰렛이벤트</span>끝</b> 으로 끌 수 있어요.</p>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px">
+            <div><label>명령어</label><input type="text" id="rlBoostCmd" placeholder="룰렛이벤트"></div>
+            <div><label>확률 배수</label><select id="rlBoostMul" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:11px 14px;color:var(--text);font-size:14px"><option value="1.5">1.5배</option><option value="2">2배</option><option value="3">3배</option><option value="5">5배</option></select></div>
+            <div><label>기본 시간 (분)</label><input type="number" id="rlBoostMin" min="1" max="180" value="10"></div>
+          </div>
+          <label>시작 문구</label>
+          <input type="text" id="rlBoostStart">
+          <div class="hint">변수: {분}, {항목}, {배}</div>
+          <label>끝 문구</label>
+          <input type="text" id="rlBoostEnd">
+          <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+            <button class="btn-gray" style="flex:1" onclick="rlbSave()">💾 설정 저장</button>
+            <button class="btn-connect" style="flex:1" id="rlBoostGoBtn" onclick="rlbGo()">🔥 지금 시작</button>
+            <button class="btn-shield-reset" style="flex:1;display:none" id="rlBoostStopBtn" onclick="rlbStop()">⏹ 끝내기</button>
+          </div>
+        </div>
+
         <div class="tab-bar" id="rouletteTabBar"></div>
 
         <div class="card" id="rouletteFormCard" style="display:none">
@@ -3233,6 +3253,18 @@ if (window.bcast) setTimeout(() => {
           </div>
           <div id="rouletteItemsWrap"></div>
           <button class="btn-gray" style="width:100%;margin-top:6px" onclick="addRouletteItem()">+ 항목 추가</button>
+
+          <div style="margin-top:12px;padding:10px 12px;background:var(--surface2);border-radius:10px">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <span style="font-size:12.5px;font-weight:700">📦 재고 채우기</span>
+              <select id="rlRefill" style="flex:1;min-width:160px;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:8px 10px;color:var(--text);font-size:13px">
+                <option value="live">새 방송마다 다시 채우기</option>
+                <option value="keep">계속 유지 (직접 채우기)</option>
+              </select>
+              <button class="btn-gray" style="padding:8px 12px;font-size:12px;white-space:nowrap" onclick="rlRefillNow()">🔄 지금 다시 채우기</button>
+            </div>
+            <p class="hint" style="margin:6px 0 0">항목마다 📦 개수를 적으면 그만큼만 나오고, 다 나가면 그 항목은 빠져요 (빈칸 = 무제한). 모두 나가면 룰렛권은 차감되지 않아요.</p>
+          </div>
 
           <button class="btn-connect" style="width:100%;margin-top:14px" onclick="saveRouletteForm()">💾 저장</button>
         </div>
@@ -11883,7 +11915,9 @@ function renderRlStickerPicker(){
 function renderRouletteList(){
   document.getElementById('rlHeaderTpl').value=rouletteData.resultHeaderTemplate;
   document.getElementById('rlLowTpl').value=rouletteData.couponLowTemplate;
+  rlBoostFill();
   renderRouletteTabBar();
+  rlStockLoad();
 }
 
 function renderRouletteTabBar(){
@@ -11941,8 +11975,77 @@ function loadRouletteFormFields(id){
   document.getElementById('rlStickerCount').value=r.triggerStickerCount||1;
   updateRouletteTriggerUI();
   updateRlStickerPreview();
+  document.getElementById('rlRefill').value=r.refill==='keep'?'keep':'live';
   rlEditingItems=JSON.parse(JSON.stringify(r.items||[]));
   renderRouletteItems();
+}
+
+/* ── 📦 룰렛 재고 · 🔥 확률 UP 타임 ── */
+let rlStockLeft={}, rlBoostNow=null, rlBoostTick=null;
+function rlCurIdx(){ return rouletteData.list.findIndex(x=>x.id===rlSelectedId)+1; }
+function rlLeftLabel(it){
+  if(!(Number(it.stock)>0)) return '';
+  const k=rlCurIdx()+'|'+it.name, left=rlStockLeft[k];
+  if(left==null) return '';
+  return `<span style="font-weight:700;color:${left>0?'var(--success)':'var(--danger)'}">(${left>0?left+'개 남음':'다 나감'})</span>`;
+}
+async function rlStockLoad(){
+  try{
+    const d=await (await fetch(SERVER+'/roulette/stock',{headers:authHeaders()})).json();
+    if(!d.success) return;
+    rlStockLeft=d.left||{}; rlBoostNow=d.boost||null;
+    if(document.getElementById('rouletteItemsWrap') && rlSelectedId) renderRouletteItems();
+    rlBoostRender();
+  }catch(e){}
+}
+function rlBoostFill(){
+  const B=rouletteData.boost||{};
+  const cmd=(B.cmd||'룰렛이벤트').replace(/^!+/,'');
+  document.getElementById('rlBoostCmd').value=cmd;
+  document.getElementById('rlBoostCmdShow').textContent=cmd;
+  document.getElementById('rlBoostCmdShow2').textContent=cmd;
+  document.getElementById('rlBoostMul').value=String(B.mul||2);
+  if(!document.getElementById('rlBoostMul').value) document.getElementById('rlBoostMul').value='2';
+  document.getElementById('rlBoostMin').value=B.min||10;
+  document.getElementById('rlBoostStart').value=B.start||'🔥 지금부터 {분}분 동안 확률 UP 타임! [{항목}] 확률 {배}배 🎉';
+  document.getElementById('rlBoostEnd').value=B.end||'⏰ 확률 UP 타임이 끝났어요! 다음 기회를 노려보세요 🎡';
+}
+function rlBoostRender(){
+  const pill=document.getElementById('rlBoostPill'); if(!pill) return;
+  clearInterval(rlBoostTick); rlBoostTick=null;
+  const on=rlBoostNow && rlBoostNow.until>Date.now();
+  document.getElementById('rlBoostGoBtn').style.display=on?'none':'';
+  document.getElementById('rlBoostStopBtn').style.display=on?'':'none';
+  const draw=()=>{
+    const ms=rlBoostNow?rlBoostNow.until-Date.now():0;
+    if(ms<=0){ pill.textContent=''; clearInterval(rlBoostTick); rlBoostTick=null; document.getElementById('rlBoostGoBtn').style.display=''; document.getElementById('rlBoostStopBtn').style.display='none'; return; }
+    const m=Math.floor(ms/60000), s=Math.floor(ms/1000)%60;
+    pill.innerHTML=`<span style="color:var(--danger)">🔥 진행 중 ${m}:${String(s).padStart(2,'0')}</span>`;
+  };
+  if(on){ draw(); rlBoostTick=setInterval(draw,1000); } else pill.textContent='';
+}
+function rlBoostRead(){
+  return { cmd:(document.getElementById('rlBoostCmd').value||'').trim().replace(/^!+/,'')||'룰렛이벤트', mul:Number(document.getElementById('rlBoostMul').value)||2, min:Math.max(1,Math.min(180,parseInt(document.getElementById('rlBoostMin').value,10)||10)), start:document.getElementById('rlBoostStart').value.trim(), end:document.getElementById('rlBoostEnd').value.trim() };
+}
+async function rlbSave(){ rouletteData.boost=rlBoostRead(); rlBoostFill(); await saveRouletteGlobal(); }
+async function rlbGo(){
+  rouletteData.boost=rlBoostRead(); await saveRouletteGlobal();
+  try{
+    const d=await (await fetch(SERVER+'/roulette/boost',{method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},body:JSON.stringify({min:rouletteData.boost.min})})).json();
+    if(!d.success) return showToast(d.error||'시작 실패');
+    rlBoostNow=d.boost; rlBoostRender(); showToast('🔥 확률 UP 타임 시작!');
+  }catch(e){ showToast('시작 실패'); }
+}
+async function rlbStop(){
+  try{ await fetch(SERVER+'/roulette/boost',{method:'DELETE',headers:authHeaders()}); rlBoostNow=null; rlBoostRender(); showToast('⏹ 확률 UP 타임을 끝냈어요'); }catch(e){ showToast('실패'); }
+}
+async function rlRefillNow(){
+  const idx=rlCurIdx(); if(idx<1) return;
+  try{
+    const d=await (await fetch(SERVER+'/roulette/stock/refill',{method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},body:JSON.stringify({idx})})).json();
+    if(!d.success) return showToast(d.error||'실패');
+    rlStockLeft=d.left||{}; renderRouletteItems(); showToast('📦 재고를 다시 채웠어요 (저장된 개수 기준)');
+  }catch(e){ showToast('실패'); }
 }
 
 function updateRoulettePercentSumOnly(){
@@ -11982,6 +12085,8 @@ function renderRouletteItems(){
         <button class="icon-btn danger" onclick="removeRouletteItem(${i})">🗑</button>
       </div>
       <div style="display:flex;gap:12px;align-items:center;margin-top:6px;padding-left:30px;flex-wrap:wrap">
+        <label style="display:flex;align-items:center;gap:4px;font-size:11.5px;margin:0;white-space:nowrap" title="이 개수만큼만 나와요 (빈칸 = 무제한)">📦 <input type="number" min="0" value="${Number(it.stock)>0?Number(it.stock):''}" placeholder="∞" oninput="rlEditingItems[${i}].stock=Math.max(0,parseInt(this.value,10)||0)" style="width:64px;padding:5px 8px;font-size:12px">개 ${rlLeftLabel(it)}</label>
+        <label style="display:flex;align-items:center;gap:4px;font-size:11.5px;margin:0;white-space:nowrap" title="확률 UP 타임 때 이 항목 확률이 올라가요"><input type="checkbox" style="width:auto" ${it.boost?'checked':''} onchange="rlEditingItems[${i}].boost=this.checked">🔥 확률UP</label>
         <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);margin:0;white-space:nowrap"><input type="checkbox" style="width:auto" ${it.skipHistory?'checked':''} onchange="rlEditingItems[${i}].skipHistory=this.checked">기록안함</label>
         <span class="hint" style="margin:0">저장 위치:</span>
         <label style="display:flex;align-items:center;gap:3px;font-size:11.5px;margin:0;white-space:nowrap"><input type="radio" name="rlSaveTo${i}" style="width:auto" ${saveTo==='keep'?'checked':''} onchange="rlEditingItems[${i}].saveTo='keep'">📋 킵목록 (!킵)</label>
@@ -12029,7 +12134,8 @@ function saveRouletteForm(){
 
   const r=rouletteData.list.find(x=>x.id===rlSelectedId);
   if(!r)return;
-  Object.assign(r,{name,triggerMode,triggerAmount,triggerSticker,triggerStickerPayout,triggerStickerCount,items:validItems});
+  const refill=document.getElementById('rlRefill').value==='keep'?'keep':'live';
+  Object.assign(r,{name,triggerMode,triggerAmount,triggerSticker,triggerStickerPayout,triggerStickerCount,refill,items:validItems});
   renderRouletteTabBar();
   saveRouletteGlobal();
 }
@@ -21211,6 +21317,8 @@ function startSSE(){
       if(document.getElementById('rlUserListWrap')) loadRouletteUsers();
       if(d.tag && d.tag===rlSelectedTag) loadRouletteHistory(rlSelectedTag);
     }
+    else if(d.type==='rouletteStock'){ rlStockLeft=d.left||{}; if(document.getElementById('rouletteItemsWrap') && rlSelectedId && typeof renderRouletteItems==='function') renderRouletteItems(); }
+    else if(d.type==='rouletteBoost'){ rlBoostNow=d.boost||null; rlBoostRender(); }
     else if(d.type==='quiz'){
       if(document.getElementById('quizStatusPill')){
         if(d.status==='asked') renderQuizStatus(true,{question:d.question});

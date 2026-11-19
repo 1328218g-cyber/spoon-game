@@ -16835,6 +16835,96 @@ function stopQuiz(djId) {
   broadcast({ type: 'quiz', djId, status: 'stopped' })
 }
 
+// ══════════════════════════════════════════════════════
+// 📦 룰렛 항목 재고 — 항목 stock(개수)을 정하면 그만큼만 나와요 (0/빈칸 = 무제한)
+//   남은 개수는 settings.rouletteLeft = { left: { '룰렛번호|항목이름': 남은개수 }, lastLiveId }
+//   룰렛 refill: 'live'(기본) = 새 방송마다 다시 채우기 · 'keep' = 계속 유지 (직접 채우기)
+// 🔥 확률 UP 타임 — !룰렛이벤트 [분] (DJ) · 🔥(boost) 표시한 항목 확률이 settings.roulette.boost.mul 배
+// ══════════════════════════════════════════════════════
+const RL_BOOST_DEFAULT = { cmd: '룰렛이벤트', mul: 2, min: 10, start: '🔥 지금부터 {분}분 동안 확률 UP 타임! [{항목}] 확률 {배}배 🎉', end: '⏰ 확률 UP 타임이 끝났어요! 다음 기회를 노려보세요 🎡' }
+const rlBoosts = new Map() // djId -> { until, timer, min }
+function rlBoostCfg(settings) {
+  const B = (settings.roulette && settings.roulette.boost) || {}
+  return { cmd: String(B.cmd || RL_BOOST_DEFAULT.cmd).replace(/^!+/, '').split(/\s+/)[0] || RL_BOOST_DEFAULT.cmd, mul: Math.max(1, Math.min(10, Number(B.mul) || 2)), min: Math.max(1, Math.min(180, Number(B.min) || 10)), start: B.start || RL_BOOST_DEFAULT.start, end: B.end || RL_BOOST_DEFAULT.end }
+}
+const rlBoostOn = (djId) => { const b = rlBoosts.get(djId); return !!(b && b.until > Date.now()) }
+const rlBoostState = (djId) => { const b = rlBoosts.get(djId); return b && b.until > Date.now() ? { until: b.until, min: b.min } : null }
+function rlStartBoost(djId, settings, min) {
+  const B = rlBoostCfg(settings)
+  const names = [...new Set(((settings.roulette && settings.roulette.list) || []).flatMap(rt => (rt.items || []).filter(it => it.boost).map(it => it.name)))]
+  if (!names.length) return { ok: false, error: '🔥 표시한 항목이 없어요. 룰렛 설정에서 확률을 올릴 항목에 🔥 를 체크해주세요.' }
+  min = Math.max(1, Math.min(180, Math.floor(Number(min) || B.min)))
+  rlStopBoost(djId, settings, true)
+  const until = Date.now() + min * 60e3
+  rlBoosts.set(djId, { until, min, timer: setTimeout(() => rlStopBoost(djId, store.getSettings(djId) || settings), min * 60e3) })
+  const show = names.slice(0, 5).join(', ') + (names.length > 5 ? ` 외 ${names.length - 5}개` : '')
+  sendChatToRoom(djId, B.start.replace(/{분}/g, min).replace(/{항목}/g, show).replace(/{배}/g, B.mul))
+  broadcast({ type: 'rouletteBoost', djId, boost: { until, min } })
+  return { ok: true, until }
+}
+function rlStopBoost(djId, settings, quiet) {
+  const b = rlBoosts.get(djId)
+  if (!b) return false
+  clearTimeout(b.timer); rlBoosts.delete(djId)
+  if (!quiet) sendChatToRoom(djId, rlBoostCfg(settings).end)
+  broadcast({ type: 'rouletteBoost', djId, boost: null })
+  return true
+}
+function rlStockMap(settings) {
+  if (!settings.rouletteLeft || typeof settings.rouletteLeft !== 'object') settings.rouletteLeft = {}
+  if (!settings.rouletteLeft.left || typeof settings.rouletteLeft.left !== 'object') settings.rouletteLeft.left = {}
+  return settings.rouletteLeft
+}
+const rlHasStock = (it) => (Number(it && it.stock) || 0) > 0
+function rlLeft(settings, idx, it) {
+  if (!rlHasStock(it)) return Infinity
+  const L = rlStockMap(settings).left, k = `${idx}|${it.name}`, st = Number(it.stock)
+  if (L[k] == null || L[k] > st) L[k] = st
+  return L[k]
+}
+const rlCap = (settings, idx, rt) => (rt.items || []).reduce((a, it) => a + rlLeft(settings, idx, it), 0) // 지금 몇 번까지 돌 수 있는지 (무제한 항목이 있으면 Infinity)
+function rlRefill(djId, settings, onlyIdx) {
+  const M = rlStockMap(settings)
+  ;((settings.roulette && settings.roulette.list) || []).forEach((rt, i) => { if (onlyIdx && i + 1 !== onlyIdx) return; (rt.items || []).forEach(it => { if (rlHasStock(it)) M.left[`${i + 1}|${it.name}`] = Number(it.stock) }) })
+  store.saveSettings(djId, { rouletteLeft: M })
+}
+function rlStockView(settings) { // { '룰렛번호|항목이름': 남은 개수 }
+  const out = {}
+  ;((settings.roulette && settings.roulette.list) || []).forEach((rt, i) => (rt.items || []).forEach(it => { if (rlHasStock(it)) out[`${i + 1}|${it.name}`] = rlLeft(settings, i + 1, it) }))
+  return out
+}
+// 룰렛 한 번 뽑기 — 📦 재고 다 나간 항목은 빼고 · 🔥 확률 UP 타임이면 🔥 항목은 배수만큼 · 뽑힌 항목 재고 1 줄이기
+//   (모든 항목 재고가 다 나갔으면 null) · gone 배열에 방금 다 나간 항목 이름을 넣어줘요
+function rlPick(djId, settings, idx, rt, gone) {
+  const avail = (rt.items || []).filter(it => rlLeft(settings, idx, it) > 0)
+  if (!avail.length) return null
+  const mul = rlBoostOn(djId) ? rlBoostCfg(settings).mul : 1
+  const w = (it) => (Number(it.percent) || 1) * (it.boost ? mul : 1)
+  const total = avail.reduce((s, it) => s + w(it), 0)
+  let r = Math.random() * total, won = avail[avail.length - 1]
+  for (const it of avail) { r -= w(it); if (r <= 0) { won = it; break } }
+  if (rlHasStock(won)) { const M = rlStockMap(settings), k = `${idx}|${won.name}`; M.left[k] = rlLeft(settings, idx, won) - 1; if (M.left[k] === 0 && gone) gone.push(won.name) }
+  return won
+}
+// !룰렛이벤트 [분] / !룰렛이벤트끝 — DJ 만
+function handleRouletteBoostCommand(djId, settings, text, isDj) {
+  if (!isDj || !isModuleOn(settings, 'roulette', djId)) return
+  const B = rlBoostCfg(settings), t = String(text || '').trim()
+  if (t === `!${B.cmd}끝` || t === `!${B.cmd} 끝`) { if (!rlStopBoost(djId, settings)) sendChatToRoom(djId, '🔥 지금은 확률 UP 타임이 아니에요.'); return }
+  const esc = B.cmd.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&')
+  const m = new RegExp('^!' + esc + '(?:\\s+(\\d+))?(?:분)?$').exec(t)
+  if (!m) return
+  const r = rlStartBoost(djId, settings, m[1])
+  if (!r.ok) sendChatToRoom(djId, r.error)
+}
+function rlAfterSpin(djId, settings, rt, gone, spun, wanted) { // 재고 저장 · 다 나간 항목 알림
+  if (!rt.items.some(rlHasStock)) return
+  store.saveSettings(djId, { rouletteLeft: rlStockMap(settings) })
+  if (gone.length) setTimeout(() => sendChatToRoom(djId, `📦 [${[...new Set(gone)].join(', ')}] 모두 나갔어요! (${rt.name})`), 1500)
+  if (spun < wanted) setTimeout(() => sendChatToRoom(djId, `📦 [${rt.name}] 상품이 다 나가서 ${spun}번만 돌았어요`), 1800)
+  broadcast({ type: 'rouletteStock', djId, left: rlStockView(settings) })
+}
+
 function percentPick(items) {
   if (!items || !items.length) return null
   const total = items.reduce((s, it) => s + (Number(it.percent) || 1), 0)
@@ -17463,7 +17553,7 @@ function handleRouletteMenuCommand(djId, settings, text) {
   const startIdx = (cur - 1) * pageSize
   const pageItems = rt.items.slice(startIdx, startIdx + pageSize)
   let out = `🎡 [${rt.name}] 항목 (${cur}/${totalPages}페이지)\n`
-  pageItems.forEach((it, i) => { out += `${startIdx + i + 1}. ${it.name}\n` })
+  pageItems.forEach((it, i) => { out += `${startIdx + i + 1}. ${it.name}${rlHasStock(it) ? ` (📦 ${rlLeft(settings, idx, it)}/${Number(it.stock)}개 남음)` : ''}${it.boost && rlBoostOn(djId) ? ' 🔥' : ''}\n` })
   if (totalPages > 1) {
     const next = cur < totalPages ? cur + 1 : 1
     out += `\n💡 !룰렛메뉴${idx}-${next} 로 다른 페이지 확인 가능`
@@ -17493,6 +17583,11 @@ async function handleRouletteCommand(djId, room, settings, author, authorId, liv
   const histKey = authorTag
   let resultDelay = 400
 
+  // 📦 상품이 모두 나갔으면 룰렛권을 쓰지 않아요 · 남은 만큼만 돌아요
+  const cap = rlCap(settings, idx, rt)
+  if (cap <= 0) { setTimeout(() => sendChatToRoom(djId, `📦 [${rt.name}] 상품이 모두 나갔어요! 룰렛권은 그대로 있어요.`), 400); return }
+  const runCount = Math.min(count, cap)
+
   if (!isDj) {
     const have = Number(hist.coupons[idx] || 0)
     if (have < count) {
@@ -17501,17 +17596,18 @@ async function handleRouletteCommand(djId, room, settings, author, authorId, liv
       setTimeout(() => sendChatToRoom(djId, lowMsg), 400)
       return
     }
-    hist.coupons[idx] = have - count
+    hist.coupons[idx] = have - runCount // (📦 상품이 모자라면 돌 수 있는 만큼만 써요)
     const useMsg = (rl.couponUseTemplate || '🎡 {닉네임}님이 룰렛{번호} 권 {수량}개를 사용했습니다! (잔여: {잔여}개)')
-      .replace(/{닉네임}/g, author).replace(/{번호}/g, idx).replace(/{수량}/g, count).replace(/{잔여}/g, hist.coupons[idx])
+      .replace(/{닉네임}/g, author).replace(/{번호}/g, idx).replace(/{수량}/g, runCount).replace(/{잔여}/g, hist.coupons[idx])
     setTimeout(() => sendChatToRoom(djId, useMsg), 400)
     resultDelay = 900
   }
 
   const wonCounts = {}
   const wonList = [] // 📱 시청자 페이지에 결과 바로 띄우기용 (나온 순서대로)
-  for (let i = 0; i < count; i++) {
-    const won = percentPick(rt.items)
+  const gone = []
+  for (let i = 0; i < runCount; i++) {
+    const won = rlPick(djId, settings, idx, rt, gone)
     if (!won) continue
     wonList.push(won.name)
     wonCounts[won.name] = (wonCounts[won.name] || 0) + 1
@@ -17524,6 +17620,7 @@ async function handleRouletteCommand(djId, room, settings, author, authorId, liv
   store.saveSettings(djId, { rouletteHistory: settings.rouletteHistory })
   broadcast({ type: 'roulette', djId, tag: histKey })
   vpPushRouletteEvent(djId, histKey, idx, rt, wonList)
+  rlAfterSpin(djId, settings, rt, gone, wonList.length, count)
 
   const header = (rl.resultHeaderTemplate || '').replace(/{룰렛명}/g, rt.name).replace(/{닉네임}/g, author)
   const resultLine = Object.entries(wonCounts).map(([name, c]) => '👉 ' + (c > 1 ? `${name}(${c})` : name)).join('\n')
@@ -17574,9 +17671,11 @@ async function handleRouletteAutoGrant(djId, room, settings, author, authorId, l
     const totalCount = count + bonusSpins
     const wonCounts = {}
     const wonList = [] // 📱 시청자 페이지에 결과 바로 띄우기용 (나온 순서대로)
+    const gone = []
+    if (rlCap(settings, idx, rt) <= 0) { sendChatToRoom(djId, `📦 [${rt.name}] 상품이 모두 나갔어요! DJ가 다시 채울 때까지 기다려주세요.`); continue }
     for (let i = 0; i < totalCount; i++) {
-      const won = percentPick(rt.items)
-      if (!won) continue
+      const won = rlPick(djId, settings, idx, rt, gone)
+      if (!won) break
       wonList.push(won.name)
       wonCounts[won.name] = (wonCounts[won.name] || 0) + 1
       if (!won.skipHistory && hist) {
@@ -17590,6 +17689,7 @@ async function handleRouletteAutoGrant(djId, room, settings, author, authorId, l
     const resultLine = Object.entries(wonCounts).map(([name, c]) => '👉 ' + (c > 1 ? `${name}(${c})` : name)).join('\n')
     sendChatSplit(djId, `${header}\n${resultLine}`, 100, 700) // 길면 나눠서 (300스푼처럼 많이 돌면 한 번에 안 나가던 것)
     vpPushRouletteEvent(djId, authorTag, idx, rt, wonList)
+    rlAfterSpin(djId, settings, rt, gone, wonList.length, totalCount)
   }
   console.log(`[룰렛디버그:${djId}] changed=${changed} keepList=`, hist ? JSON.stringify(hist.keepList) : '(기록 없음 - 고유닉 미확인)')
 
@@ -18098,6 +18198,21 @@ async function connectSpoonForDj(djId, liveId, roomToken) {
   // 온도랭킹과 똑같이 lastLiveId를 같이 저장해두고, 방(liveId)이 바뀌었을 때만 비운다.
   // (봇이 튕겨서 같은 방으로 자동 재접속한 경우엔 그대로 유지 — 안 그러면 재접속할 때마다
   //  이미 들어와 있던 사람들 카운트가 1로 되돌아간다.)
+  // 📦 룰렛 재고 — 새 방송이면 refill 이 'keep' 이 아닌 룰렛은 다시 채우고, 🔥 확률 UP 타임도 끝내요
+  {
+    const M = rlStockMap(settingsForReset)
+    if (M.lastLiveId !== liveId) {
+      const first = M.lastLiveId == null && Object.keys(M.left).length > 0 // (처음 배포 직후 방송 도중일 수 있으니 기준만)
+      if (!first) ((settingsForReset.roulette && settingsForReset.roulette.list) || []).forEach((rt, i) => {
+        if (rt.refill === 'keep') return
+        ;(rt.items || []).forEach(it => { if (rlHasStock(it)) M.left[`${i + 1}|${it.name}`] = Number(it.stock) })
+      })
+      M.lastLiveId = liveId
+      store.saveSettings(djId, { rouletteLeft: M })
+      rlStopBoost(djId, settingsForReset, true)
+    }
+  }
+
   if (!settingsForReset.visitCounts || settingsForReset.visitCounts.lastLiveId !== liveId) {
     settingsForReset.visitCounts = { users: {}, lastLiveId: liveId }
     store.saveSettings(djId, { visitCounts: settingsForReset.visitCounts })
@@ -18361,6 +18476,7 @@ async function connectSpoonForDj(djId, liveId, roomToken) {
           handleKeepCommands(djId, room, settings, author, authorId, liveId, text)
           handleRouletteGiveCommand(djId, room, settings, author, authorId, liveId, text, actTag)
           handleRouletteMenuCommand(djId, settings, text)
+          handleRouletteBoostCommand(djId, settings, text, isDj)
           handleActivityCommand(djId, room, settings, author, authorId, text, actTag, liveId)
           handleTagChangeCommand(djId, room, authorId, text)
           handleActChatHook(djId, settings, author, actTag, gen.profileUrl)
@@ -21202,6 +21318,29 @@ app.get('/settings', auth.requireAuth, (req, res) => {
   res.json({ success: true, settings })
 })
 
+// 📦 룰렛 재고 · 🔥 확률 UP 타임 (관리 화면용)
+app.get('/roulette/stock', auth.requireAuth, (req, res) => {
+  const s = store.getSettings(req.djId) || {}
+  res.json({ success: true, left: rlStockView(s), boost: rlBoostState(req.djId) })
+})
+app.post('/roulette/stock/refill', auth.requireAuth, (req, res) => {
+  const s = store.getSettings(req.djId) || {}
+  const idx = parseInt((req.body || {}).idx, 10) || 0
+  rlRefill(req.djId, s, idx || undefined)
+  const left = rlStockView(s)
+  broadcast({ type: 'rouletteStock', djId: req.djId, left })
+  res.json({ success: true, left })
+})
+app.post('/roulette/boost', auth.requireAuth, (req, res) => {
+  const s = store.getSettings(req.djId) || {}
+  const r = rlStartBoost(req.djId, s, (req.body || {}).min)
+  res.json(r.ok ? { success: true, boost: rlBoostState(req.djId) } : { success: false, error: r.error })
+})
+app.delete('/roulette/boost', auth.requireAuth, (req, res) => {
+  rlStopBoost(req.djId, store.getSettings(req.djId) || {})
+  res.json({ success: true, boost: null })
+})
+
 app.get('/roulette/users', auth.requireAuth, async (req, res) => {
   const settings = store.getSettings(req.djId) || {}
   const hist = settings.rouletteHistory || {}
@@ -23608,9 +23747,12 @@ app.post('/myinfo/:djId/spin-roulette', async (req, res) => {
 
   const have = Number(hist.coupons[idx] || 0)
   if (have < 1) return res.json({ success: false, error: '보유한 룰렛권이 없어요.' })
+  if (rlCap(settings, idx, rt) <= 0) return res.json({ success: false, error: '📦 상품이 모두 나갔어요! 룰렛권은 그대로 있어요.' })
   hist.coupons[idx] = have - 1
 
-  const won = percentPick(rt.items)
+  const gone = []
+  const won = rlPick(djId, settings, idx, rt, gone)
+  rlAfterSpin(djId, settings, rt, gone, won ? 1 : 0, 1)
   const resultName = won ? won.name : ''
   if (won) {
     if (!won.skipHistory) {
