@@ -3525,6 +3525,7 @@ function getMonsterCatchSettings(djId, settings) {
       mc._globalCatalogActive = false
     }
   } catch (e) { mc._globalCatalogActive = false }
+  mcMergeSpecials(mc) // ⭐ 이 DJ 방 특별 몬스터 (최대 5마리 · 이 방에서만 나와요)
   // 🌍 관리자(sum)가 "던전/보스 통합 관리"를 켜뒀으면, 이 디제이가 개인적으로 설정해둔 던전 목록/
   // 파티 규칙/보스 스탯/주사위 설정 대신 관리자가 설정한 값을 그대로 쓴다 — 몬스터 도감 통합
   // 관리와 완전히 같은 방식(이 디제이 본인의 값 자체는 안 건드리고, 반환하는 mc에서만 덮어침).
@@ -3554,6 +3555,35 @@ function getMonsterCatchSettings(djId, settings) {
 
 // 🌍 관리자(sum) 전용 — 전체 몬스터 도감 통합 관리. 관리자 계정의 settings 안에 저장해두고,
 // 켜져있으면 모든 디제이의 getMonsterCatchSettings()가 이 목록을 그대로 쓰도록 위에서 덮어친다.
+// ⭐ DJ 방 특별 몬스터 — DJ 가 직접 넣는 최대 5마리. id 는 sp_ 로 시작하고, 이 DJ 의 몬스터 목록
+// (관리자 통합 목록이든 개인 목록이든) 뒤에 붙여서 이 방에서만 나오게 해요. 잡은 몬스터는 다른 몬스터처럼
+// 유저 도감(전체 공용)에 남아요. 예전에 저장된 목록에 sp_ 가 섞여 있어도 빼고 다시 붙여서 겹치지 않아요.
+const MC_SPECIAL_MAX = 5
+function mcCleanSpecials(djId, list) {
+  return (Array.isArray(list) ? list : []).slice(0, MC_SPECIAL_MAX).map((m, i) => ({
+    id: m && String(m.id || '').startsWith('sp_') ? String(m.id).slice(0, 80) : ('sp_' + String(djId).replace(/[^\w-]/g, '').slice(0, 30) + '_' + Date.now().toString(36) + Math.floor(Math.random() * 1e4) + i),
+    name: String((m && m.name) || '').trim().slice(0, 40),
+    image: String((m && m.image) || '').slice(0, 500),
+    weight: Math.max(1, Math.min(1000, parseInt(m && m.weight, 10) || 10)),
+    catchRate: Math.max(1, Math.min(100, parseInt(m && m.catchRate, 10) || 50)),
+    power: Math.max(1, Math.min(9999, parseInt(m && m.power, 10) || 300)),
+    trait: String((m && m.trait) || '').trim().slice(0, 60),
+    types: Array.isArray(m && m.types) ? m.types.filter(t => MC_TYPE_NAMES.includes(t)).slice(0, 2) : [],
+    moves: (Array.isArray(m && m.moves) ? m.moves : String((m && m.moves) || '').split(',')).map(x => String(x || '').trim().slice(0, 30)).filter(Boolean).slice(0, 6),
+    evolvesTo: '',
+    evolveCount: 10,
+    legendary: !!(m && m.legendary),
+    special: true,
+  })).filter(m => m.name)
+}
+function mcMergeSpecials(mc) {
+  const sp = Array.isArray(mc.specialMonsters) ? mc.specialMonsters.slice(0, 5) : [] // (5 = MC_SPECIAL_MAX · 서버 켜질 때 먼저 불려도 되게 숫자로)
+  const base = (mc.monsters || []).filter(m => !(m && String(m.id || '').startsWith('sp_')))
+  mc.monsters = sp.length ? base.concat(sp) : base
+  if (sp.length) { try { store.upsertMonsterCatalog(sp) } catch (e) {} }
+  return mc
+}
+
 function getGlobalMonsterCatalog() {
   const settings = store.getSettings(SHARED_TOKEN_DJID) || {}
   if (!settings.globalMonsterCatalog) {
@@ -3749,21 +3779,52 @@ function getGmaxConfig() {
 }
 function mcIsGmaxEligible(id) { return getGmaxConfig().eligibleIds.includes(id) }
 
+// 💎 메가진화 — 메가스톤 1개 + 메가진화가 있는 종 1마리 → 메가 몬스터 (별도 id 'mega_' · 계속 메가로 남아요)
+//  · 공격력 1.6배 · 실제 포켓몬처럼 타입이 바뀌는 종은 바뀌어요 · 메가스톤은 100층 던전 · 파티 던전에서 확률로 나와요
+const MC_MEGA_PREFIX = 'mega_'
+const MC_MEGA_POWER_MULT = 1.6
+const MC_MEGA_FORMS = {
+  'pkmn-003': ['메가이상해꽃', 10033, ['풀', '독']], 'pkmn-006': ['메가리자몽X', 10034, ['불꽃', '드래곤']], 'pkmn-009': ['메가거북왕', 10036, ['물']],
+  'pkmn-015': ['메가독침붕', 10090, ['벌레', '독']], 'pkmn-018': ['메가피죤투', 10073, ['노말', '비행']], 'pkmn-065': ['메가후딘', 10037, ['에스퍼']],
+  'pkmn-080': ['메가야도란', 10071, ['물', '에스퍼']], 'pkmn-094': ['메가팬텀', 10038, ['고스트', '독']], 'pkmn-115': ['메가캥카', 10039, ['노말']],
+  'pkmn-127': ['메가쁘사이저', 10040, ['벌레', '비행']], 'pkmn-130': ['메가갸라도스', 10041, ['물', '악']], 'pkmn-142': ['메가프테라', 10042, ['바위', '비행']],
+  'pkmn-150': ['메가뮤츠X', 10043, ['에스퍼', '격투']], 'pkmn-181': ['메가전룡', 10045, ['전기', '드래곤']], 'pkmn-208': ['메가강철톤', 10072, ['강철', '땅']],
+  'pkmn-212': ['메가핫삼', 10046, ['벌레', '강철']], 'pkmn-214': ['메가헤라크로스', 10047, ['벌레', '격투']], 'pkmn-229': ['메가헬가', 10048, ['악', '불꽃']],
+  'pkmn-248': ['메가마기라스', 10049, ['바위', '악']],
+}
+const MC_MEGA_STONE_TOWER = 0.05, MC_MEGA_STONE_TOWER_BOSS = 0.3, MC_MEGA_STONE_PARTY = 0.15
+const MC_MEGA_SUCCESS = 0.5 // 🎲 메가진화 성공 확률
+function mcIsMegaId(id) { return typeof id === 'string' && id.startsWith(MC_MEGA_PREFIX) }
+function mcBaseIdFromMega(id) { return mcIsMegaId(id) ? id.slice(MC_MEGA_PREFIX.length) : id }
+function mcMegaForm(baseId) { const f = MC_MEGA_FORMS[baseId]; return f ? { name: f[0], image: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${f[1]}.png`, types: f[2] } : null }
+function mcGiveMegaStone(tag, chance) {
+  if (Math.random() >= chance) return false
+  const d = mcGetWebData()
+  if (!d.megaStones) d.megaStones = {}
+  d.megaStones[tag] = (d.megaStones[tag] || 0) + 1
+  return true
+}
+
 // id(이로치/거다이맥스 id 포함)로 실제 몬스터 정의 + 표시용 이름 + 실제 공격력을 한 번에 계산해준다.
 function mcResolveMonster(id, monsters, tag) {
-  const gmax = mcIsGmaxId(id)
-  const shiny = !gmax && mcIsShinyId(id)
-  const baseId = gmax ? mcBaseIdFromGmax(id) : mcBaseIdFromShiny(id)
-  const m = (monsters || []).find(mm => mm.id === baseId)
-  if (!m) return null
+  const mega = mcIsMegaId(id)
+  const gmax = !mega && mcIsGmaxId(id)
+  const shiny = !mega && !gmax && mcIsShinyId(id)
+  const baseId = mega ? mcBaseIdFromMega(id) : gmax ? mcBaseIdFromGmax(id) : mcBaseIdFromShiny(id)
+  const m0 = (monsters || []).find(mm => mm.id === baseId)
+  if (!m0) return null
+  const form = mega ? mcMegaForm(baseId) : null
+  if (mega && !form) return null
+  const m = form ? { ...m0, types: form.types, image: form.image } : m0 // 💎 메가는 타입 · 그림이 바뀌어요
   const basePower = Number(m.power) || 10
-  let power = gmax ? Math.round(basePower * MC_GMAX_POWER_MULT) : (shiny ? Math.round(basePower * MC_SHINY_POWER_MULT) : basePower)
+  let power = mega ? Math.round(basePower * MC_MEGA_POWER_MULT) : gmax ? Math.round(basePower * MC_GMAX_POWER_MULT) : (shiny ? Math.round(basePower * MC_SHINY_POWER_MULT) : basePower)
   if (tag) power += mcLevelBonus(mcMonsterLevel(tag, id)) // 🆙 웹 도감에서 레벨업한 만큼 공격력 보너스
   return {
     monster: m,
     shiny,
     gmax,
-    name: gmax ? `🌟거다이맥스 ${m.name}` : (shiny ? `🌈이로치 ${m.name}` : m.name),
+    mega,
+    name: mega ? `💎${form.name}` : gmax ? `🌟거다이맥스 ${m.name}` : (shiny ? `🌈이로치 ${m.name}` : m.name),
     power,
   }
 }
@@ -4360,7 +4421,7 @@ function handleMonsterCatchCommand(djId, room, settings, author, tag, text, auth
     const allKnownIds = new Set([...mc.monsters.map(m => m.id), ...Object.keys(catalog)])
     const totalTypes = allKnownIds.size
 
-    const normalDiscovered = ownedIds.filter(id => !mcIsShinyId(id) && !mcIsGmaxId(id)).length
+    const normalDiscovered = ownedIds.filter(id => !mcIsShinyId(id) && !mcIsGmaxId(id) && !mcIsMegaId(id)).length
     const shinyDiscovered = ownedIds.filter(id => mcIsShinyId(id)).length
     const gmaxDiscovered = ownedIds.filter(id => mcIsGmaxId(id)).length
     const points = mcGetWebData().points[key] || 0
@@ -19697,8 +19758,9 @@ app.post('/monstercatch/settings', auth.requireAuth, (req, res) => {
     cmdEvolve, autoEvolve, msgEvolveUsage, msgEvolveNotFound, msgEvolveNoTarget, msgEvolveFail, msgEvolveSuccess, msgAutoEvolve,
     bossEnabled, bossIntervalMin, bossJoinWindowSec, bossMonsterName, bossPower, cmdBossJoin, msgBossSpawn, msgBossJoin, msgBossAlreadyJoined, msgBossNoMonsters, msgBossNoActive, msgBossNoParticipants, msgBossFail, msgBossResult,
     cmdBossRoll, bossRollWindowSec, msgBossRollPrompt, msgBossRollResult, msgBossRollAlready, msgBossRollNotParticipant, msgBossRollNoOne,
-    dungeons, dungeonMinParty, dungeonMaxParty, dungeonMonstersPerMember, dungeonCooldownSec } = req.body || {}
+    dungeons, dungeonMinParty, dungeonMaxParty, dungeonMonstersPerMember, dungeonCooldownSec, specialMonsters } = req.body || {}
   if (enabled != null) mc.enabled = !!enabled
+  if (Array.isArray(specialMonsters)) { mc.specialMonsters = mcCleanSpecials(req.djId, specialMonsters); mcMergeSpecials(mc) } // ⭐ 우리 방 특별 몬스터
   if (spawnIntervalMin != null) mc.spawnIntervalMin = Math.max(1, Math.min(180, parseInt(spawnIntervalMin, 10) || 5))
   if (catchWindowSec != null) mc.catchWindowSec = Math.max(5, Math.min(600, parseInt(catchWindowSec, 10) || 60))
   if (catchMode === 'first' || catchMode === 'all') mc.catchMode = catchMode
@@ -24580,22 +24642,30 @@ app.get('/monsterdex/:djId/data', (req, res) => {
     const resolved = discovered ? mcResolveMonster(m.id, catalog, tag) : null
     const shinyResolved = shinyDiscovered ? mcResolveMonster(shinyId, catalog, tag) : null
     const gmaxResolved = gmaxDiscovered ? mcResolveMonster(gmaxId, catalog, tag) : null
+    const megaForm = mcMegaForm(m.id), megaId = MC_MEGA_PREFIX + m.id
+    const megaCount = owned[megaId] || 0
+    const megaDiscovered = Object.prototype.hasOwnProperty.call(owned, megaId)
+    const megaResolved = megaDiscovered ? mcResolveMonster(megaId, catalog, tag) : null
+    const evoTarget = m.evolvesTo ? catalog.find(x => x.id === m.evolvesTo) : null
     const basePower = Number(m.power) || 10
     return {
-      id: m.id, name: m.name, image: m.image || '', legendary: !!m.legendary,
+      id: m.id, name: m.name, image: m.image || '', legendary: !!m.legendary, types: m.types || [],
       count, level, power: resolved ? resolved.power : null, discovered,
       shinyCount, shinyLevel, shinyPower: shinyResolved ? shinyResolved.power : null, shinyDiscovered,
       gmaxCount, gmaxLevel, gmaxPower: gmaxResolved ? gmaxResolved.power : null, gmaxDiscovered,
       selected: d.selected[tag] === String(m.id) || d.selected[tag] === m.id,
       shinySelected: d.selected[tag] === shinyId,
       gmaxSelected: d.selected[tag] === gmaxId,
+      mega: megaForm, megaCount, megaDiscovered, megaLevel: mcMonsterLevel(tag, megaId), megaPower: megaResolved ? megaResolved.power : null, megaSelected: d.selected[tag] === megaId,
+      megaDismantlePoints: mcDismantlePoints(basePower, false, true),
+      evolveTo: evoTarget ? { id: evoTarget.id, name: evoTarget.name } : null, evolveCount: Math.max(1, parseInt(m.evolveCount, 10) || 10),
       dismantlePoints: mcDismantlePoints(basePower, false, false), // 🔨 마리당 분해 시 얻는 포인트 — 팝업/일괄분해 미리보기용
       shinyDismantlePoints: mcDismantlePoints(basePower, true, false),
       gmaxDismantlePoints: mcDismantlePoints(basePower, false, true),
     }
   })
   const resetProgress = d.resetCouponProgress[tag] || { heart: 0, chat: 0, gift: 0 }
-  res.json({ ...base, linked: true, tag, nickname: tag, points: d.points[tag] || 0, levelBonus: MC_LEVEL_ATTACK_BONUS, resetCoupons: d.resetCoupons[tag] || 0, resetProgress, dex })
+  res.json({ ...base, linked: true, tag, nickname: tag, points: d.points[tag] || 0, levelBonus: MC_LEVEL_ATTACK_BONUS, resetCoupons: d.resetCoupons[tag] || 0, resetProgress, megaStones: (d.megaStones || {})[tag] || 0, dex })
 })
 // 🎟️ 초기화쿠폰 사용 — 고른 몬스터의 레벨을 1로 되돌리고, 그 몬스터 레벨업에 들어간 포인트의 70%를 환급한다.
 // (마리당 레벨업 비용은 mcLevelUpCost(level)=level*10이라, 1→L까지 누적 비용은 10*(L-1)*L/2)
@@ -24815,6 +24885,67 @@ app.post('/monsterdex/:djId/select', (req, res) => {
   mcSaveWebData()
   res.json({ success: true })
 })
+// 🌟 웹 도감 진화 — 채팅 !진화 와 같은 규칙 (같은 몬스터를 정해진 마리 수만큼 모으면 다음 단계로 · 거다이맥스는 거다이맥스끼리)
+app.post('/monsterdex/:djId/evolve', (req, res) => {
+  const djId = req.params.djId
+  const settings = store.getSettings(djId) || {}
+  if (!isModuleOn(settings, 'monstercatch', djId)) return res.json({ success: false, error: '몬스터잡기를 찾을 수 없어요.' })
+  const d = mcGetWebData()
+  const tag = d.webUsers[String((req.body || {}).webUserId || '').trim()]
+  if (!tag) return res.json({ success: false, error: '먼저 채팅으로 인증을 완료해주세요.' })
+  const sourceId = String((req.body || {}).monsterId || '')
+  if (mcIsShinyId(sourceId) || mcIsMegaId(sourceId)) return res.json({ success: false, error: '이로치 · 메가 몬스터는 진화할 수 없어요.' })
+  const gmax = mcIsGmaxId(sourceId)
+  const baseId = gmax ? mcBaseIdFromGmax(sourceId) : sourceId
+  const mc = getMonsterCatchSettings(djId, settings)
+  const catalog = mcCatalog(djId)
+  const mon = catalog.find(m => m.id === baseId)
+  const target = mon && mon.evolvesTo ? catalog.find(m => m.id === mon.evolvesTo) : null
+  if (!mon || !target) return res.json({ success: false, error: '더 이상 진화할 수 없는 몬스터예요.' })
+  const need = Math.max(1, parseInt(mon.evolveCount, 10) || 10)
+  const targetId = gmax ? MC_GMAX_PREFIX + target.id : target.id
+  const collection = mc.collections[tag] || {}
+  const owned = collection[sourceId] || 0
+  if (owned < need) return res.json({ success: false, error: `진화하려면 ${need}마리가 필요해요. (보유 ${owned}마리)` })
+  collection[sourceId] = owned - need
+  collection[targetId] = (collection[targetId] || 0) + 1
+  mc.collections[tag] = collection
+  store.saveSettings(djId, { monsterCatch: mc })
+  const label = gmax ? '🌟거다이맥스 ' : ''
+  res.json({ success: true, from: label + mon.name, to: label + target.name, toId: targetId, need, remaining: collection[sourceId] })
+})
+// 💎 웹 도감 메가진화 — 메가스톤 1개 + 그 몬스터 1마리
+app.post('/monsterdex/:djId/mega', (req, res) => {
+  const djId = req.params.djId
+  const settings = store.getSettings(djId) || {}
+  if (!isModuleOn(settings, 'monstercatch', djId)) return res.json({ success: false, error: '몬스터잡기를 찾을 수 없어요.' })
+  const d = mcGetWebData()
+  const tag = d.webUsers[String((req.body || {}).webUserId || '').trim()]
+  if (!tag) return res.json({ success: false, error: '먼저 채팅으로 인증을 완료해주세요.' })
+  const baseId = String((req.body || {}).monsterId || '')
+  const form = mcMegaForm(baseId)
+  if (!form) return res.json({ success: false, error: '메가진화가 없는 몬스터예요.' })
+  if (!d.megaStones) d.megaStones = {}
+  const stones = d.megaStones[tag] || 0
+  if (stones < 1) return res.json({ success: false, error: '메가스톤이 없어요. 던전에서 얻을 수 있어요.' })
+  const mc = getMonsterCatchSettings(djId, settings)
+  const collection = mc.collections[tag] || {}
+  if (!(collection[baseId] > 0)) return res.json({ success: false, error: '이 몬스터를 1마리 이상 갖고 있어야 해요.' })
+  // 🎲 성공 확률 50% — 실패하면 메가스톤만 사라지고 몬스터는 그대로예요
+  if (Math.random() >= MC_MEGA_SUCCESS) {
+    d.megaStones[tag] = stones - 1
+    mcSaveWebData()
+    return res.json({ success: true, failed: true, name: form.name, image: form.image, megaStones: d.megaStones[tag] })
+  }
+  collection[baseId] -= 1
+  collection[MC_MEGA_PREFIX + baseId] = (collection[MC_MEGA_PREFIX + baseId] || 0) + 1
+  mc.collections[tag] = collection
+  store.saveSettings(djId, { monsterCatch: mc })
+  d.megaStones[tag] = stones - 1
+  mcSaveWebData()
+  console.log(`[💎 메가진화] ${tag} → ${form.name}`)
+  res.json({ success: true, name: form.name, image: form.image, megaStones: d.megaStones[tag] })
+})
 app.post('/monsterdex/:djId/dismantle', (req, res) => {
   const djId = req.params.djId
   const settings = store.getSettings(djId) || {}
@@ -24837,7 +24968,7 @@ app.post('/monsterdex/:djId/dismantle', (req, res) => {
   const resolved = mcResolveMonster(monsterId, catalog, tag)
   if (!resolved) return res.json({ success: false, error: '알 수 없는 몬스터예요.' })
   const basePower = Number(resolved.monster.power) || 10
-  const gained = mcDismantlePoints(basePower, resolved.shiny, resolved.gmax) * count
+  const gained = mcDismantlePoints(basePower, resolved.shiny, resolved.gmax || resolved.mega) * count
   // 🐾 0마리가 돼도 도감 항목 자체는 지우지 않는다(0으로만 남겨둔다) — 그래야 "한 번이라도
   // 잡았던 기록"이 도감에 계속 남아서, 이미지가 다시 안 사라지고 "분해 불가"로만 표시된다.
   collection[monsterId] = owned - count
@@ -24877,7 +25008,7 @@ app.post('/monsterdex/:djId/dismantle-batch', (req, res) => {
     const resolved = mcResolveMonster(monsterId, catalog, tag)
     if (!resolved) return res.json({ success: false, error: `알 수 없는 몬스터예요. (${monsterId})` })
     const basePower = Number(resolved.monster.power) || 10
-    const gained = mcDismantlePoints(basePower, resolved.shiny, resolved.gmax) * count
+    const gained = mcDismantlePoints(basePower, resolved.shiny, resolved.gmax || resolved.mega) * count
     plan.push({ monsterId, count, gained, name: resolved.name })
   }
 
@@ -25177,11 +25308,123 @@ app.post('/monsterdex/:djId/dungeon/party/start', (req, res) => {
       mcSaveWebData()
     }
   }
+  const megaWinners = []
+  if (cleared) { party.members.forEach(m => { if (mcGiveMegaStone(m.tag, MC_MEGA_STONE_PARTY)) megaWinners.push(m.nickname) }); if (megaWinners.length) mcSaveWebData() } // 💎 파티원마다 15%
   party.result = {
-    cleared, floorLogs, dungeonName: dungeon.name, rewardPoints, sharePerMember,
+    cleared, floorLogs, dungeonName: dungeon.name, rewardPoints, sharePerMember, megaWinners,
     party: partyMonsters.map(pm => ({ nickname: pm.nickname, name: pm.name, power: pm.power, points: d.points[pm.tag] || 0 })),
   }
   res.json({ success: true, party: mcSerializeParty(djId, party) })
+})
+
+// ══════════════════════════════════════════════════════
+// 🏯 100층 던전 — 혼자 도전. 내 몬스터 3마리를 골라 1층부터 한 층씩 올라가요.
+//  · 층 몬스터 공격력 = 내 팀(고른 3마리) 공격력 × 층 배율 (1층 70% → 100층 220% · 10층마다 보스 +10%)
+//    → 약해도 강해도 똑같이 도전할 수 있고, 높은 층은 타입 상성(효과 굉장)을 맞춰야 깨져요
+//  · 층 몬스터는 층마다 정해져 있어요 (10층마다 전설 보스) · 피해량은 ±15% 운이 섞여요
+//  · 처음 깬 층만 포인트 보상 (보스층 ×2.5) · 기록(최고 층)은 모든 방 공용 · 15초 쿨타임
+const MC_TOWER_FLOORS = 100
+const MC_TOWER_PICK = 3
+const MC_TOWER_COOLDOWN_MS = 15 * 1000
+const mcTowerCooldown = new Map() // tag -> 마지막 도전 시각
+function mcTowerRatio(floor) { const r = 0.7 + 1.5 * (floor - 1) / (MC_TOWER_FLOORS - 1); return floor % 10 === 0 ? r * 1.1 : r }
+function mcTowerReward(floor) { return floor % 10 === 0 ? floor * 5 : floor * 2 }
+function mcTowerFloorMonster(catalog, floor) {
+  const pool = (catalog || []).filter(m => m && m.id && !String(m.id).startsWith('sp_')) // 방 전용 특별 몬스터는 빼요 (탑은 모든 방 공용)
+  if (!pool.length) return null
+  const legend = pool.filter(m => m.legendary), normal = pool.filter(m => !m.legendary)
+  const src = floor % 10 === 0 && legend.length ? legend : (normal.length ? normal : pool)
+  let h = 2166136261
+  for (const c of 'edn-tower-' + floor) h = Math.imul(h ^ c.charCodeAt(0), 16777619)
+  return src[(h >>> 0) % src.length]
+}
+function mcTowerState(tag) {
+  const d = mcGetWebData()
+  if (!d.tower) d.tower = {}
+  if (!d.tower[tag]) d.tower[tag] = { best: 0, tries: 0, at: 0 }
+  return d.tower[tag]
+}
+function mcTowerNick(tag) { return tag }
+function mcTowerFloorInfo(catalog, floor) {
+  if (floor > MC_TOWER_FLOORS) return null
+  const fm = mcTowerFloorMonster(catalog, floor)
+  if (!fm) return null
+  return { n: floor, name: fm.name, image: fm.image || '', types: fm.types || [], boss: floor % 10 === 0, ratio: Math.round(mcTowerRatio(floor) * 100), reward: mcTowerReward(floor) }
+}
+app.get('/monsterdex/:djId/tower', (req, res) => {
+  const djId = req.params.djId
+  const settings = store.getSettings(djId) || {}
+  if (!isModuleOn(settings, 'monstercatch', djId)) return res.json({ success: false, error: '몬스터잡기를 찾을 수 없어요.' })
+  const d = mcGetWebData()
+  const tag = d.webUsers[String(req.query.webUserId || '').trim()]
+  const catalog = mcCatalog(djId)
+  const ranking = Object.entries(d.tower || {}).filter(([, v]) => v && v.best > 0)
+    .sort((a, b) => (b[1].best - a[1].best) || ((a[1].bestAt || 0) - (b[1].bestAt || 0))).slice(0, 10)
+    .map(([t, v]) => ({ nick: mcTowerNick(t), best: v.best, me: t === tag }))
+  if (!tag) return res.json({ success: true, total: MC_TOWER_FLOORS, pick: MC_TOWER_PICK, ranking })
+  const st = mcTowerState(tag)
+  const next = mcTowerFloorInfo(catalog, st.best + 1)
+  // 내 몬스터마다 다음 층 몬스터와의 타입 상성 (고를 때 참고)
+  const eff = {}
+  if (next) {
+    const coll = mc_collectionsForTag(djId, tag) || {}
+    Object.keys(coll).filter(id => coll[id] > 0).forEach(id => { const r = mcResolveMonster(id, catalog, tag); if (r) eff[id] = mcTypeMultiplier(r.monster.types || [], next.types) })
+  }
+  const remain = Math.max(0, MC_TOWER_COOLDOWN_MS - (Date.now() - (mcTowerCooldown.get(tag) || 0)))
+  res.json({ success: true, total: MC_TOWER_FLOORS, pick: MC_TOWER_PICK, best: st.best, tries: st.tries || 0, next, eff, cooldownSec: Math.ceil(remain / 1000), ranking })
+})
+app.post('/monsterdex/:djId/tower/challenge', (req, res) => {
+  const djId = req.params.djId
+  const settings = store.getSettings(djId) || {}
+  if (!isModuleOn(settings, 'monstercatch', djId)) return res.json({ success: false, error: '몬스터잡기를 찾을 수 없어요.' })
+  const d = mcGetWebData()
+  const tag = d.webUsers[String((req.body || {}).webUserId || '').trim()]
+  if (!tag) return res.json({ success: false, error: '먼저 채팅으로 인증을 완료해주세요.' })
+  const st = mcTowerState(tag)
+  if (st.best >= MC_TOWER_FLOORS) return res.json({ success: false, error: `이미 ${MC_TOWER_FLOORS}층을 모두 정복했어요! 🏆` })
+  const remain = MC_TOWER_COOLDOWN_MS - (Date.now() - (mcTowerCooldown.get(tag) || 0))
+  if (remain > 0) return res.json({ success: false, error: `${Math.ceil(remain / 1000)}초 뒤에 다시 도전할 수 있어요.` })
+  const coll = mc_collectionsForTag(djId, tag) || {}
+  const ownedCount = Object.keys(coll).filter(id => coll[id] > 0).length
+  const ids = Array.from(new Set(mcSanitizeMonsterIds(coll, (req.body || {}).monsterIds, MC_TOWER_PICK)))
+  const need = Math.min(MC_TOWER_PICK, ownedCount)
+  if (!need) return res.json({ success: false, error: '보유한 몬스터가 없어요. 채팅에서 먼저 몬스터를 잡아보세요.' })
+  if (ids.length < need) return res.json({ success: false, error: `몬스터를 ${need}마리 골라주세요.` })
+  const catalog = mcCatalog(djId)
+  const floor = st.best + 1
+  const fm = mcTowerFloorMonster(catalog, floor)
+  if (!fm) return res.json({ success: false, error: '던전 몬스터를 찾을 수 없어요.' })
+  const fTypes = fm.types || []
+  const team = ids.map(id => mcResolveMonster(id, catalog, tag)).filter(Boolean)
+  if (!team.length) return res.json({ success: false, error: '고른 몬스터를 찾을 수 없어요. 다시 골라주세요.' })
+  const teamPower = team.reduce((a, r) => a + (r.power || 0), 0)
+  const enemy = Math.max(1, Math.round(teamPower * mcTowerRatio(floor)))
+  let total = 0
+  const hits = team.map(r => {
+    const mult = mcTypeMultiplier(r.monster.types || [], fTypes)
+    const luck = 0.85 + Math.random() * 0.3
+    const dmg = Math.round(r.power * mult * luck)
+    total += dmg
+    return { name: r.name, image: r.monster.image || '', types: r.monster.types || [], power: r.power, mult, dmg }
+  })
+  const win = total >= enemy
+  mcTowerCooldown.set(tag, Date.now())
+  st.tries = (st.tries || 0) + 1
+  let reward = 0
+  if (win) {
+    st.best = floor; st.bestAt = Date.now()
+    reward = mcTowerReward(floor)
+    d.points[tag] = (d.points[tag] || 0) + reward
+  }
+  const megaStone = win && mcGiveMegaStone(tag, floor % 10 === 0 ? MC_MEGA_STONE_TOWER_BOSS : MC_MEGA_STONE_TOWER) // 💎
+  st.at = Date.now()
+  mcSaveWebData()
+  if (win && floor % 10 === 0) console.log(`[🏯 100층 던전] ${tag} ${floor}층 보스 격파`)
+  res.json({
+    success: true, win, floor, total, enemy, reward, best: st.best, points: d.points[tag] || 0, megaStone, megaStones: (d.megaStones || {})[tag] || 0,
+    boss: floor % 10 === 0, foe: { name: fm.name, image: fm.image || '', types: fTypes, ratio: Math.round(mcTowerRatio(floor) * 100) },
+    hits, next: mcTowerFloorInfo(catalog, st.best + 1), cooldownSec: Math.ceil(MC_TOWER_COOLDOWN_MS / 1000),
+  })
 })
 
 // 🎮 리버시(오델로) — 몬스터 도감 웹페이지에서 시청자/디제이 누구나 1:1로 두는 미니게임.

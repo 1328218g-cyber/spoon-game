@@ -38,6 +38,20 @@
   .dex-cell.gmax-cell.owned{background:linear-gradient(160deg,#3a1030,#182338);border-color:#ff3860;box-shadow:0 0 0 1px rgba(255,56,96,.3)}
   .dex-cell.gmax-cell img{filter:saturate(1.6) brightness(1.1) drop-shadow(0 0 4px rgba(255,56,96,.6));transform:scale(1.08)}
   .gmax-badge{position:absolute;top:2px;left:4px;font-size:11px}
+  .tabs{flex-wrap:wrap} .tabs .tab-btn{min-width:calc(50% - 4px);white-space:nowrap}
+  .mega-pill{background:linear-gradient(135deg,#2a8cff,#5ad1ff);color:#04223a}
+  .evo-box{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+  .evo-box:empty{display:none}
+  .evo-btn{display:flex;align-items:center;gap:10px;width:100%;border:1px solid var(--border);border-radius:12px;padding:10px 12px;background:#1c2440;color:var(--text);cursor:pointer;text-align:left;font:inherit}
+  .evo-btn img{width:40px;height:40px;object-fit:contain;flex:none}
+  .evo-btn b{display:block;font-size:14px}
+  .evo-btn small{display:block;font-size:11.5px;color:var(--text-dim);margin-top:1px}
+  .evo-btn.evo{border-color:rgba(61,220,132,.45);background:linear-gradient(135deg,rgba(61,220,132,.14),#1c2440)}
+  .evo-btn.mega{border-color:rgba(90,209,255,.55);background:linear-gradient(135deg,rgba(42,140,255,.22),#1c2440)}
+  .evo-btn:disabled{opacity:.5;cursor:not-allowed}
+  .evo-btn .arrow{margin-left:auto;font-size:18px;opacity:.8}
+  .dex-cell.mega-cell.owned{background:linear-gradient(160deg,#10304a,#1d1838);border-color:#5ad1ff;box-shadow:0 0 0 1px rgba(90,209,255,.35)}
+  .dex-cell.mega-cell img{filter:drop-shadow(0 0 5px rgba(90,209,255,.6))}
   .dex-cell img{width:56px;height:56px;object-fit:contain}
   .dex-cell .q{width:56px;height:56px;border-radius:50%;border:2px solid #3a4258;color:#3a4258;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;margin:0 auto}
   .dex-cell .num{font-size:9.5px;color:var(--text-dim);margin-top:3px}
@@ -75,6 +89,97 @@
   .empty{text-align:center;color:var(--text-dim);font-size:13px;padding:40px 20px}
   .toast{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(20,24,40,.96);color:#fff;border:1px solid var(--border);padding:14px 20px;border-radius:14px;font-size:13.5px;line-height:1.5;opacity:0;transition:opacity .25s;pointer-events:none;z-index:80;max-width:82%;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.4)}
   .toast.show{opacity:1}
+
+  /* 🏯 100층 던전 */
+  .tw-open{background:linear-gradient(135deg,#7a1fa2,#d6336c 60%,#f08c00);display:flex;flex-direction:column;align-items:center;gap:2px;box-shadow:0 6px 18px rgba(214,51,108,.3)}
+  .tw-open small{font-size:11.5px;font-weight:600;opacity:.9}
+  .tw-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  .tw-head .ttl{font-weight:900;font-size:18px}
+  .tw-best{margin-left:auto;background:#1c2440;border:1px solid var(--border);border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:800;color:var(--gold);white-space:nowrap}
+  .tw-bar{display:grid;grid-template-columns:repeat(10,1fr);gap:3px;margin:4px 0 14px}
+  .tw-bar i{height:8px;border-radius:3px;background:#232b40;position:relative;overflow:hidden}
+  .tw-bar i b{position:absolute;inset:0;width:var(--p);background:linear-gradient(90deg,#d6336c,#f9c74f)}
+  .tw-floor{position:relative;border-radius:16px;padding:16px;background:radial-gradient(120% 90% at 50% 0%,rgba(139,60,240,.35),transparent 70%),#1a2136;border:1px solid var(--border);text-align:center;overflow:hidden}
+  .tw-floor.boss{background:radial-gradient(120% 90% at 50% 0%,rgba(249,199,79,.35),transparent 70%),#221c16;border-color:rgba(249,199,79,.55)}
+  .tw-floor .fl{font-size:13px;font-weight:800;color:var(--text-dim);letter-spacing:.06em}
+  .tw-floor .fl em{font-style:normal;font-size:30px;color:#fff;font-weight:900;margin:0 2px}
+  .tw-floor .bossbadge{display:inline-block;margin-left:6px;background:var(--gold);color:#3a2600;font-size:11px;font-weight:900;padding:2px 8px;border-radius:999px;vertical-align:middle}
+  .tw-floor img{width:112px;height:112px;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(0 8px 14px rgba(0,0,0,.5));margin:4px 0;animation:twBob 2.4s ease-in-out infinite}
+  @keyframes twBob{50%{transform:translateY(-6px)}}
+  .tw-floor .nm{font-size:17px;font-weight:900}
+  .tw-meta{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .tw-meta span{background:rgba(255,255,255,.07);border:1px solid var(--border);border-radius:999px;padding:3px 10px;font-size:11.5px;font-weight:700}
+  .tw-pick-hint{display:flex;justify-content:space-between;align-items:center;margin:14px 0 6px;font-size:12.5px;font-weight:700}
+  .tw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:7px;max-height:260px;overflow-y:auto;padding:2px}
+  .tw-cell{position:relative;background:#1c2440;border:1px solid var(--border);border-radius:12px;padding:6px 4px 7px;text-align:center;cursor:pointer;transition:transform .1s}
+  .tw-cell:active{transform:scale(.96)}
+  .tw-cell img{width:48px;height:48px;object-fit:contain}
+  .tw-cell .nm{font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tw-cell .ty{font-size:9.5px;color:var(--text-dim)}
+  .tw-cell .ef{position:absolute;top:3px;left:3px;font-size:9.5px;font-weight:900;padding:1px 6px;border-radius:999px}
+  .tw-cell .ef.up{background:rgba(61,220,132,.2);color:var(--green)}
+  .tw-cell .ef.dn{background:rgba(255,92,114,.18);color:var(--red)}
+  .tw-cell .ef.zero{background:rgba(120,120,140,.3);color:#bbb}
+  .tw-cell.sel{border-color:var(--gold);box-shadow:0 0 0 2px rgba(249,199,79,.45)}
+  .tw-cell .no{position:absolute;top:3px;right:3px;width:18px;height:18px;border-radius:50%;background:var(--gold);color:#3a2600;font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center}
+  .tw-go{margin-top:12px;background:linear-gradient(135deg,#d6336c,#f08c00);font-size:16px}
+  .tw-res{text-align:center}
+  .tw-res .big{font-size:26px;font-weight:900;margin:4px 0}
+  .tw-res .big.win{color:var(--gold)} .tw-res .big.lose{color:var(--red)}
+  .tw-vs{display:flex;align-items:center;justify-content:center;gap:14px;margin:10px 0}
+  .tw-vs img{width:72px;height:72px;object-fit:contain}
+  .tw-gauge{height:16px;border-radius:999px;background:#232b40;overflow:hidden;position:relative;margin:10px 0 4px}
+  .tw-gauge b{position:absolute;inset:0 auto 0 0;width:0;background:linear-gradient(90deg,#3ddc84,#f9c74f);transition:width 1.4s cubic-bezier(.2,.8,.2,1)}
+  .tw-gauge.lose b{background:linear-gradient(90deg,#ff5c72,#f08c00)}
+  .tw-gauge i{position:absolute;top:-3px;bottom:-3px;width:2px;background:#fff;left:var(--x)}
+  .tw-hits{display:flex;flex-direction:column;gap:6px;margin-top:10px;text-align:left}
+  .tw-hit{display:flex;align-items:center;gap:8px;background:#1c2440;border:1px solid var(--border);border-radius:10px;padding:6px 10px;font-size:12.5px;opacity:0;transform:translateY(6px);animation:twIn .35s forwards}
+  .tw-hit img{width:30px;height:30px;object-fit:contain}
+  .tw-hit .d{margin-left:auto;font-weight:900}
+  @keyframes twIn{to{opacity:1;transform:none}}
+  .tw-rank{margin-top:14px;border-top:1px solid var(--border);padding-top:12px}
+  .tw-rank .row{display:flex;align-items:center;gap:8px;padding:5px 2px;font-size:12.5px}
+  .tw-rank .row.me{color:var(--gold);font-weight:800}
+  .tw-rank .row b{width:22px;text-align:center}
+  .tw-rank .row span:last-child{margin-left:auto;font-weight:800}
+
+  /* 📘 메가진화 설명서 */
+  .mega-guide-btn{display:none;align-items:center;gap:10px;width:100%;margin-bottom:12px;border:1px solid rgba(90,209,255,.5);border-radius:14px;padding:11px 14px;background:linear-gradient(135deg,rgba(42,140,255,.25),rgba(139,60,240,.18));color:var(--text);cursor:pointer;text-align:left;font:inherit}
+  .mega-guide-btn>span:first-child{font-size:24px}
+  .mega-guide-btn b{display:block;font-size:14px}
+  .mega-guide-btn small{display:block;font-size:11.5px;color:var(--text-dim)}
+  .mega-guide-btn .arrow{margin-left:auto;opacity:.8}
+  .mg-box{max-width:560px}
+  .mg-hero{display:flex;align-items:center;gap:12px;margin:12px 0 4px;padding:14px;border-radius:14px;background:radial-gradient(120% 120% at 0% 0%,rgba(90,209,255,.28),transparent 60%),#1c2440;border:1px solid rgba(90,209,255,.4)}
+  .mg-stone{font-size:34px;filter:drop-shadow(0 0 10px rgba(90,209,255,.8));animation:twBob 2.4s ease-in-out infinite}
+  .mg-hero b{display:block;font-size:16px}
+  .mg-hero small{display:block;font-size:12px;color:var(--text-dim);margin-top:2px}
+  .mg-sec{margin-top:16px}
+  .mg-h{font-weight:800;font-size:14.5px;margin-bottom:8px}
+  .mg-h small{font-weight:600;color:var(--text-dim)}
+  .mg-get{display:grid;gap:8px}
+  .mg-get>div{display:grid;grid-template-columns:34px 1fr;grid-template-rows:auto auto;column-gap:8px;align-items:center;background:#1c2440;border:1px solid var(--border);border-radius:12px;padding:10px 12px}
+  .mg-get span{grid-row:1/3;font-size:24px;text-align:center}
+  .mg-get b{font-size:13.5px}
+  .mg-get small{font-size:12px;color:var(--text-dim)}
+  .mg-get em{font-style:normal;color:#5ad1ff;font-weight:800}
+  .mg-steps{margin:0;padding-left:20px;display:grid;gap:5px;font-size:13px;line-height:1.6}
+  .mg-perks{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .mg-perks span{background:rgba(90,209,255,.12);border:1px solid rgba(90,209,255,.35);color:#bfeaff;border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:700}
+  .mg-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+  .mg-item{background:#1c2440;border:1px solid var(--border);border-radius:12px;padding:8px;text-align:center;cursor:default}
+  .mg-item[onclick]{cursor:pointer;border-color:rgba(90,209,255,.55)}
+  .mg-item.done{border-color:rgba(61,220,132,.5)}
+  .mg-pair{display:flex;align-items:center;justify-content:center;gap:2px}
+  .mg-pair img{width:52px;height:52px;object-fit:contain}
+  .mg-pair img.unk{filter:brightness(0) opacity(.35)}
+  .mg-pair span{font-size:12px;color:var(--text-dim)}
+  .mg-item b{display:block;font-size:12.5px;margin-top:2px}
+  .mg-item small{display:block;font-size:10.5px;color:var(--text-dim)}
+  .mg-item em{display:inline-block;margin-top:5px;font-style:normal;font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px}
+  .mg-item em.ok{background:rgba(61,220,132,.15);color:var(--green)}
+  .mg-item em.can{background:rgba(90,209,255,.18);color:#5ad1ff}
+  .mg-item em.no{background:rgba(255,255,255,.06);color:var(--text-dim)}
 </style>
 </head>
 <body>
@@ -109,22 +214,26 @@
             <span>🎟️ 초기화권 <span id="myResetCoupons">0</span>장</span>
             <span onclick="event.stopPropagation();mdOpenCouponInfo()" style="background:rgba(255,255,255,.22);border-radius:50%;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:800">?</span>
           </div>
+          <div class="points-pill mega-pill" style="cursor:pointer" onclick="mdOpenMegaGuide()" title="메가스톤 — 눌러서 설명서 보기">💎 <span id="myMegaStones">0</span></div>
           <div class="points-pill">✨ <span id="myPoints">0</span>P</div>
         </div>
       </div>
       <div class="hint" style="margin:0">P는 몬스터 분해로 얻는 포인트예요. 레벨업에 사용해요.</div>
       <div class="hint" style="margin:2px 0 0">🎟️ 초기화쿠폰: 무료 좋아요 10번 · 채팅 500번 · 선물 100스푼을 모두 채우면 1장 지급돼요 (어느 방송이든 합산).</div>
       <div class="hint" id="resetProgressLine" style="margin:2px 0 0"></div>
-      <button class="btn" style="margin-top:12px;background:linear-gradient(135deg,#2b6cb0,#38a6ff)" onclick="mdOpenDungeon()">🗺️ 던전 탐험 (2~4인 파티)</button>
+      <button class="btn tw-open" style="margin-top:12px" onclick="twOpen()"><span>🏯 100층 던전</span><small id="twBtnSub">혼자 도전 · 1층부터 올라가요</small></button>
+      <button class="btn" style="margin-top:8px;background:linear-gradient(135deg,#2b6cb0,#38a6ff)" onclick="mdOpenDungeon()">🗺️ 던전 탐험 (2~4인 파티)</button>
     </div>
 
     <div class="tabs">
       <div class="tab-btn active" id="dexModeNormal" onclick="mdSwitchDexMode('normal')">📖 일반 도감</div>
       <div class="tab-btn" id="dexModeShiny" onclick="mdSwitchDexMode('shiny')">✨ 이로치 도감</div>
       <div class="tab-btn" id="dexModeGmax" onclick="mdSwitchDexMode('gmax')">🌟 거다이맥스 도감</div>
+      <div class="tab-btn" id="dexModeMega" onclick="mdSwitchDexMode('mega')">💎 메가 도감</div>
     </div>
 
     <div class="card" id="dexTabCard">
+      <button class="mega-guide-btn" id="megaGuideBtn" style="display:none" onclick="mdOpenMegaGuide()"><span>📘</span><span><b>메가진화 설명서</b><small>메가스톤 얻는 곳 · 메가진화 되는 몬스터 19종 · 사용 방법</small></span><span class="arrow">➜</span></button>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
         <div class="hint" style="margin:0" id="dexModeHint">보유한 몬스터를 눌러서 대결 선택 / 분해 / 레벨업을 할 수 있어요.</div>
         <button class="btn btn-gray" id="batchToggleBtn" style="width:auto;padding:8px 12px;font-size:12px;white-space:nowrap;margin-left:8px" onclick="mdToggleBatchMode()">🔨 여러 개 분해</button>
@@ -151,6 +260,7 @@
       <div class="row-btns">
         <button class="btn" id="selectBtn" onclick="mdSelectBattle()">⚔️ 대결 몬스터로 선택</button>
       </div>
+      <div id="evoBox" class="evo-box"></div>
       <div class="hint" style="margin-top:14px">🔨 분해하기 (중복분 정리하고 포인트 획득)</div>
       <div class="hint" id="dismantlePointHint" style="margin:2px 0 8px;color:var(--gold);font-weight:700"></div>
       <div class="stepper">
@@ -162,6 +272,35 @@
       <div class="hint" style="margin-top:14px">⬆️ 레벨업 (공격력 +3 per 레벨)</div>
       <div id="levelUpDetailBox" style="background:#1c2440;border:1px solid var(--border);border-radius:10px;padding:12px;margin:6px 0"></div>
       <button class="btn btn-gray" onclick="mdLevelUp()">⬆️ 레벨업</button>
+    </div>
+  </div>
+</div>
+
+<!-- 💎 메가진화 설명서 -->
+<div class="modal-bg" id="megaGuideBg" onclick="if(event.target===this)mdCloseMegaGuide()">
+  <div class="modal-box mg-box">
+    <div style="display:flex;justify-content:space-between;align-items:center"><div style="font-weight:900;font-size:18px">📘 메가진화 설명서</div><button class="modal-close" onclick="mdCloseMegaGuide()">✕</button></div>
+    <div class="mg-hero"><div class="mg-stone">💎</div><div><b>내 메가스톤 <span id="mgStoneN">0</span>개</b><small>메가스톤 1개로 메가진화에 한 번 도전할 수 있어요 (성공 50%)</small></div></div>
+    <div class="mg-sec">
+      <div class="mg-h">💎 메가스톤은 어디서 얻나요?</div>
+      <div class="mg-get">
+        <div><span>🏯</span><b>100층 던전</b><small>일반층 클리어 <em>5%</em> · 👑 보스층(10·20·30…층) 클리어 <em>30%</em></small></div>
+        <div><span>🗺️</span><b>파티 던전 (2~4인)</b><small>던전 클리어하면 파티원마다 <em>15%</em></small></div>
+      </div>
+      <div class="hint" style="margin:6px 0 0">· 다시 깨는 층은 보상이 없어서, 새 층을 깰 때만 나와요 (100층 던전)</div>
+    </div>
+    <div class="mg-sec">
+      <div class="mg-h">✨ 메가진화 하는 방법</div>
+      <ol class="mg-steps">
+        <li><b>📖 일반 도감</b>에서 메가진화 되는 몬스터를 눌러요</li>
+        <li>창 아래 <b>💎 메가진화</b> 버튼을 눌러요 — <b>성공 확률 50%</b> · 메가스톤 1개를 써요<br><span style="color:var(--text-dim)">성공하면 그 몬스터 1마리가 메가로 바뀌고, 실패하면 메가스톤만 사라지고 몬스터는 그대로예요</span></li>
+        <li>메가 몬스터는 <b>💎 메가 도감</b> 탭에 생겨요 · 대표 몬스터로 골라서 대결 · 던전에 쓸 수 있어요</li>
+      </ol>
+      <div class="mg-perks"><span>🎲 성공 확률 50%</span><span>⚔️ 공격력 1.6배</span><span>🔰 타입이 바뀌는 몬스터도 있어요</span><span>♾️ 한 번 바꾸면 계속 메가</span></div>
+    </div>
+    <div class="mg-sec">
+      <div class="mg-h">🐉 메가진화 되는 몬스터 <small id="mgCnt"></small></div>
+      <div class="mg-list" id="mgList"></div>
     </div>
   </div>
 </div>
@@ -196,6 +335,22 @@
   </div>
 </div>
 
+<!-- 🏯 100층 던전 (혼자 도전) -->
+<div class="modal-bg" id="twBg" onclick="if(event.target===this)twClose()">
+  <div class="modal-box">
+    <div class="tw-head"><span class="ttl">🏯 100층 던전</span><span class="tw-best" id="twBest">최고 0층</span><button class="modal-close" onclick="twClose()">✕</button></div>
+    <div class="tw-bar" id="twBar"></div>
+    <div id="twMain">
+      <div class="tw-floor" id="twFloor"></div>
+      <div class="hint" style="margin-top:8px">층 몬스터는 <b>내가 고른 몬스터들의 공격력에 맞춰</b> 세져요. 높은 층일수록 더 세지니까 <b style="color:var(--green)">효과 굉장(▲)</b> 타입을 골라야 깰 수 있어요. 처음 깬 층만 포인트를 받아요.</div>
+      <div class="tw-pick-hint"><span id="twPickTxt">몬스터 3마리를 골라주세요</span><span id="twSelN" style="color:var(--gold)">0/3</span></div>
+      <div class="tw-grid" id="twGrid"></div>
+      <button class="btn tw-go" id="twGo" onclick="twChallenge()">⚔️ 도전하기</button>
+    </div>
+    <div id="twResult" style="display:none"></div>
+    <div class="tw-rank" id="twRank"></div>
+  </div>
+</div>
 <!-- 🗺️ 던전 탐험 모달 — 목록/로비/결과 세 화면을 이 안에서 전환한다 -->
 <div class="modal-bg" id="dungeonModalBg" onclick="if(event.target===this)mdCloseDungeon()">
   <div class="modal-box">
@@ -261,7 +416,7 @@ const SERVER = location.origin;
 const LS_KEY = 'md_webuserid_' + DJ_ID;
 
 let webUserId = localStorage.getItem(LS_KEY) || '';
-let myTag = '', myPoints = 0, myResetCoupons = 0, dexList = [];
+let myTag = '', myPoints = 0, myResetCoupons = 0, dexList = [], myMegaStones = 0;
 let levelBonus = 3; // 서버가 알려주는 실제 값으로 매 새로고침마다 갱신됨
 let pollTimer = null;
 let selectedMonster = null;
@@ -339,7 +494,8 @@ async function checkMe(){
       return;
     }
     clearInterval(pollTimer); pollTimer=null;
-    myTag = d.tag; myPoints = d.points; dexList = d.dex; levelBonus = d.levelBonus || 3;
+    myTag = d.tag; myPoints = d.points; dexList = d.dex; levelBonus = d.levelBonus || 3; myMegaStones = d.megaStones || 0;
+    { const ms = document.getElementById('myMegaStones'); if(ms) ms.textContent = myMegaStones; }
     myResetCoupons = d.resetCoupons || 0;
     document.getElementById('myNickLabel').textContent = d.nickname + '님의 도감';
     document.getElementById('myPoints').textContent = myPoints;
@@ -352,8 +508,9 @@ async function checkMe(){
     let aceVariant = 'normal';
     if(!aceMon){ aceMon = dexList.find(m=>m.shinySelected); aceVariant = 'shiny'; }
     if(!aceMon){ aceMon = dexList.find(m=>m.gmaxSelected); aceVariant = 'gmax'; }
+    if(!aceMon){ aceMon = dexList.find(m=>m.megaSelected); aceVariant = 'mega'; }
     document.getElementById('aceBtn').textContent = aceMon
-      ? `⚔️ ${VARIANT_LABEL[aceVariant]||''}${aceMon.name}`
+      ? `⚔️ ${vName(aceMon, aceVariant)}`
       : '⚔️ 대표 몬스터: 미설정';
     showCard('main');
     renderDex();
@@ -365,15 +522,22 @@ async function checkMe(){
 }
 
 // 이로치/거다이맥스 둘 다 같은 방식(별도 id 접두사)으로 다루기 위한 공통 매핑.
-const VARIANT_PREFIX = { shiny: 'shiny_', gmax: 'gmax_' };
-const VARIANT_LABEL = { shiny: '🌈이로치 ', gmax: '🌟거다이맥스 ' };
+const VARIANT_PREFIX = { shiny: 'shiny_', gmax: 'gmax_', mega: 'mega_' };
+const VARIANT_LABEL = { shiny: '🌈이로치 ', gmax: '🌟거다이맥스 ', mega: '💎' };
+// 변형(이로치·거다이맥스·메가)마다 다른 칸 이름 — vf(m,'mega','Count') → m.megaCount · 일반이면 m.count
+function vf(m, v, f){ if(v==='shiny'||v==='gmax'||v==='mega') return m[v+f]; return m[f.charAt(0).toLowerCase()+f.slice(1)]; }
+// 메가는 이름 · 그림이 아예 바뀌어요 (메가리자몽X 처럼)
+function vName(m, v){ return v==='mega' && m.mega ? '💎'+m.mega.name : (VARIANT_LABEL[v]||'')+m.name; }
+function vImg(m, v){ return v==='mega' && m.mega ? m.mega.image : m.image; }
 
-let dexMode = 'normal'; // 'normal' | 'shiny' | 'gmax'
+let dexMode = 'normal'; // 'normal' | 'shiny' | 'gmax' | 'mega'
 function mdSwitchDexMode(mode){
   dexMode = mode;
   document.getElementById('dexModeNormal').classList.toggle('active', mode==='normal');
   document.getElementById('dexModeShiny').classList.toggle('active', mode==='shiny');
   document.getElementById('dexModeGmax').classList.toggle('active', mode==='gmax');
+  document.getElementById('dexModeMega').classList.toggle('active', mode==='mega');
+  document.getElementById('megaGuideBtn').style.display = mode==='mega' ? 'flex' : 'none';
   renderDex();
 }
 
@@ -385,13 +549,13 @@ function buildSelectedMonsterObj(m, variant){
   return {
     id: prefix ? (prefix+m.id) : String(m.id),
     displayId: m.id,
-    name: label + m.name,
-    image: m.image,
+    name: vName(m, variant),
+    image: vImg(m, variant),
     legendary: m.legendary,
-    count: variant==='shiny' ? m.shinyCount : (variant==='gmax' ? m.gmaxCount : m.count),
-    level: variant==='shiny' ? m.shinyLevel : (variant==='gmax' ? m.gmaxLevel : m.level),
-    power: variant==='shiny' ? m.shinyPower : (variant==='gmax' ? m.gmaxPower : m.power),
-    selected: variant==='shiny' ? m.shinySelected : (variant==='gmax' ? m.gmaxSelected : m.selected),
+    count: (vf(m,variant,'Count')),
+    level: (vf(m,variant,'Level')),
+    power: (vf(m,variant,'Power')),
+    selected: (vf(m,variant,'Selected')),
     variant,
   };
 }
@@ -401,26 +565,28 @@ let batchSelection = {}; // { effId: { count, name, points, maxCount } }
 function renderDex(){
   const grid = document.getElementById('dexGrid');
   const variant = dexMode;
-  grid.innerHTML = dexList.map(m=>{
-    const count = variant==='shiny' ? m.shinyCount : (variant==='gmax' ? m.gmaxCount : m.count);
-    const level = variant==='shiny' ? m.shinyLevel : (variant==='gmax' ? m.gmaxLevel : m.level);
-    const selected = variant==='shiny' ? m.shinySelected : (variant==='gmax' ? m.gmaxSelected : m.selected);
-    const discovered = variant==='shiny' ? m.shinyDiscovered : (variant==='gmax' ? m.gmaxDiscovered : m.discovered);
+  const list = variant==='mega' ? dexList.filter(m=>m.mega) : dexList;
+  grid.innerHTML = list.map(m=>{
+    const count = (vf(m,variant,'Count'));
+    const level = (vf(m,variant,'Level'));
+    const selected = (vf(m,variant,'Selected'));
+    const discovered = (vf(m,variant,'Discovered'));
     const canDismantle = count>0;
     const prefix = VARIANT_PREFIX[variant] || '';
     const effId = prefix ? (prefix+m.id) : String(m.id);
     const isBatchSelected = !!batchSelection[effId];
-    const cls = 'dex-cell'+(discovered?' owned':'')+(m.legendary?' legendary':'')+(selected?' selected':'')+(variant==='shiny'?' shiny-cell':'')+(variant==='gmax'?' gmax-cell':'')+(isBatchSelected?' batch-selected':'')+(discovered&&!canDismantle?' depleted':'');
+    const cls = 'dex-cell'+(discovered?' owned':'')+(m.legendary?' legendary':'')+(selected?' selected':'')+(variant==='shiny'?' shiny-cell':'')+(variant==='gmax'?' gmax-cell':'')+(variant==='mega'?' mega-cell':'')+(isBatchSelected?' batch-selected':'')+(discovered&&!canDismantle?' depleted':'');
     const inner = discovered
-      ? `<img src="${escapeHtml(m.image)}" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><div class="q" style="display:none">?</div>`
+      ? `<img src="${escapeHtml(vImg(m,variant))}" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><div class="q" style="display:none">?</div>`
       : `<div class="q">?</div>`;
     return `<div class="${cls}" onclick="mdCellClick('${escapeHtml(effId)}','${variant}')">
       ${discovered&&count>1?`<span class="cnt">x${count}</span>`:''}
       ${variant==='shiny'&&discovered?'<span class="shiny-badge">✨</span>':''}
       ${variant==='gmax'&&discovered?'<span class="gmax-badge">🌟</span>':''}
+      ${variant==='mega'&&discovered?'<span class="gmax-badge">💎</span>':''}
       ${batchMode&&canDismantle?`<span class="batch-check">${isBatchSelected?'✓':''}</span>`:''}
       ${inner}
-      <div class="nm">${discovered?escapeHtml((VARIANT_LABEL[variant]||'')+m.name):'???'}</div>
+      <div class="nm">${discovered?escapeHtml(vName(m,variant)):'???'}</div>
       ${discovered?`<div class="lv">Lv.${level}</div>`:''}
       ${discovered?`<div class="dismantle-badge ${canDismantle?'ok':'no'}">${canDismantle?'분해 가능':'분해 불가'}</div>`:''}
     </div>`;
@@ -438,6 +604,7 @@ function mdShowAce(){
   let aceVariant = 'normal';
   if(!ace){ ace = dexList.find(m=>m.shinySelected); aceVariant = 'shiny'; }
   if(!ace){ ace = dexList.find(m=>m.gmaxSelected); aceVariant = 'gmax'; }
+  if(!ace){ ace = dexList.find(m=>m.megaSelected); aceVariant = 'mega'; }
   if(!ace){ showToast('아직 대표(대결) 몬스터를 선택하지 않았어요'); return; }
   selectedMonster = buildSelectedMonsterObj(ace, aceVariant);
   dismantleCount = 1;
@@ -448,7 +615,7 @@ function mdShowAce(){
 function mdPick(effId, variant){
   const baseId = variant==='normal' ? effId : String(effId).replace(new RegExp('^'+(VARIANT_PREFIX[variant]||'')), '');
   const m = dexList.find(x=>String(x.id)===String(baseId));
-  const discovered = m ? (variant==='shiny' ? m.shinyDiscovered : (variant==='gmax' ? m.gmaxDiscovered : m.discovered)) : false;
+  const discovered = m ? vf(m,variant,'Discovered') : false;
   if(!m || !discovered){ showToast('아직 잡지 못한 몬스터예요'); return; }
   selectedMonster = buildSelectedMonsterObj(m, variant);
   dismantleCount = 1;
@@ -460,11 +627,68 @@ function mdCloseDetail(){
   document.getElementById('detailModalBg').classList.remove('show');
 }
 
+// 📘 메가진화 설명서
+function mdOpenMegaGuide(){
+  document.getElementById('mgStoneN').textContent = myMegaStones;
+  const list = dexList.filter(m=>m.mega);
+  document.getElementById('mgCnt').textContent = `(${list.length}종)`;
+  document.getElementById('mgList').innerHTML = list.map(m=>{
+    const own = m.count>0, done = m.megaDiscovered;
+    return `<div class="mg-item${done?' done':''}" ${own&&!done?`onclick="mdCloseMegaGuide();mdPick('${escapeHtml(String(m.id))}','normal')"`:''}>
+      <div class="mg-pair"><img src="${escapeHtml(m.image)}" alt="" class="${m.discovered?'':'unk'}"><span>➜</span><img src="${escapeHtml(m.mega.image)}" alt="" class="${done?'':'unk'}"></div>
+      <b>${escapeHtml(m.mega.name)}</b>
+      <small>${escapeHtml(m.name)} · ${escapeHtml(mdTypeLabel(m.mega.types))}</small>
+      <em class="${done?'ok':own?'can':'no'}">${done?'✅ 메가진화 완료':own?'💎 지금 메가진화 가능':'아직 없어요'}</em>
+    </div>`;
+  }).join('');
+  document.getElementById('megaGuideBg').classList.add('show');
+}
+function mdCloseMegaGuide(){ document.getElementById('megaGuideBg').classList.remove('show'); }
+
+// 🌟 진화 · 💎 메가진화 버튼 (몬스터 상세 창)
+function mdRenderEvo(m){
+  const box = document.getElementById('evoBox'); if(!box) return;
+  const base = dexList.find(x=>String(x.id)===String(m.displayId)); if(!base){ box.innerHTML=''; return; }
+  const out = [];
+  if((m.variant==='normal'||m.variant==='gmax') && base.evolveTo){
+    const tgt = dexList.find(x=>String(x.id)===String(base.evolveTo.id));
+    const need = base.evolveCount||10, ok = m.count>=need, lbl = m.variant==='gmax'?'🌟거다이맥스 ':'';
+    out.push(`<button class="evo-btn evo" ${ok?'':'disabled'} onclick="mdEvolve()">${tgt&&tgt.image?`<img src="${escapeHtml(tgt.image)}" alt="">`:''}<span><b>🌟 ${escapeHtml(lbl+base.evolveTo.name)}(으)로 진화</b><small>같은 몬스터 ${need}마리가 필요해요 · 보유 ${m.count}/${need}</small></span><span class="arrow">➜</span></button>`);
+  }
+  if(m.variant==='normal' && base.mega){
+    const ok = m.count>=1 && myMegaStones>=1;
+    out.push(`<button class="evo-btn mega" ${ok?'':'disabled'} onclick="mdMega()"><img src="${escapeHtml(base.mega.image)}" alt=""><span><b>💎 ${escapeHtml(base.mega.name)}(으)로 메가진화</b><small>성공 확률 50% · 메가스톤 1개 사용 (실패하면 스톤만 사라지고 몬스터는 그대로) · 공격력 1.6배 · 보유 메가스톤 ${myMegaStones}개${myMegaStones<1?' (던전에서 얻어요)':''}</small></span><span class="arrow">➜</span></button>`);
+  }
+  box.innerHTML = out.join('');
+}
+async function mdEvolve(){
+  if(!selectedMonster) return;
+  try{
+    const r = await fetch(`${SERVER}/monsterdex/${DJ_ID}/evolve`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({webUserId,monsterId:selectedMonster.id})});
+    const d = await r.json();
+    if(!d.success){ showToast(d.error||'진화 실패'); return; }
+    showToast(`🌟 ${d.from} → ${d.to} 진화 성공!`);
+    await checkMe();
+  }catch(e){ showToast('오류: '+e.message); }
+}
+async function mdMega(){
+  if(!selectedMonster) return;
+  try{
+    const r = await fetch(`${SERVER}/monsterdex/${DJ_ID}/mega`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({webUserId,monsterId:selectedMonster.displayId})});
+    const d = await r.json();
+    if(!d.success){ showToast(d.error||'메가진화 실패'); return; }
+    if(d.failed){ showToast(`💥 메가진화 실패… 메가스톤만 사라졌어요 (몬스터는 그대로 · 남은 메가스톤 ${d.megaStones}개)`); await checkMe(); return; }
+    showToast(`💎 ${d.name} 메가진화 성공! (💎 메가 도감에서 볼 수 있어요)`);
+    await checkMe();
+  }catch(e){ showToast('오류: '+e.message); }
+}
+
 function renderDetail(m){
   const filterStyle = m.variant==='shiny' ? 'filter:hue-rotate(45deg) saturate(1.8) brightness(1.15)' : (m.variant==='gmax' ? 'filter:saturate(1.6) brightness(1.1) drop-shadow(0 0 4px rgba(255,56,96,.6))' : '');
   document.getElementById('detailImgWrap').innerHTML = `<img src="${escapeHtml(m.image)}" alt="" style="width:64px;height:64px;object-fit:contain;${filterStyle}" onerror="this.style.display='none'">`;
   document.getElementById('detailName').textContent = (m.legendary?'✨ ':'') + m.name + ' #' + m.displayId;
   document.getElementById('detailMeta').textContent = `보유 ${m.count}마리 · Lv.${m.level} · 공격력 ${m.power??'-'}`;
+  mdRenderEvo(m);
   const canDismantle = m.count>0;
   const selBtn = document.getElementById('selectBtn');
   if(!canDismantle){
@@ -503,7 +727,7 @@ function renderDetail(m){
 function mdPointsFor(m){
   const base = dexList.find(x=>String(x.id)===String(m.displayId));
   if(!base) return 0;
-  return m.variant==='shiny' ? (base.shinyDismantlePoints||0) : (m.variant==='gmax' ? (base.gmaxDismantlePoints||0) : (base.dismantlePoints||0));
+  return (vf(base,m.variant,'DismantlePoints')||0);
 }
 
 function mdChangeDismantle(delta){
@@ -561,13 +785,13 @@ function mdToggleBatchMode(){
 function mdToggleBatchItem(effId, variant){
   const baseId = variant==='normal' ? effId : String(effId).replace(new RegExp('^'+(VARIANT_PREFIX[variant]||'')), '');
   const m = dexList.find(x=>String(x.id)===String(baseId));
-  const count = m ? (variant==='shiny' ? m.shinyCount : (variant==='gmax' ? m.gmaxCount : m.count)) : 0;
+  const count = m ? vf(m,variant,'Count') : 0;
   if(!m || count<=0){ showToast('분해할 수 있는 개체가 없어요'); return; }
   if(batchSelection[effId]){
     delete batchSelection[effId];
   } else {
-    const points = variant==='shiny' ? (m.shinyDismantlePoints||0) : (variant==='gmax' ? (m.gmaxDismantlePoints||0) : (m.dismantlePoints||0));
-    batchSelection[effId] = { count:1, maxCount:count, name:(VARIANT_LABEL[variant]||'')+m.name, points };
+    const points = (vf(m,variant,'DismantlePoints')||0);
+    batchSelection[effId] = { count:1, maxCount:count, name:vName(m,variant), points };
   }
   renderDex();
   renderBatchBar();
@@ -661,6 +885,7 @@ function renderResetCouponList(){
     if(m.discovered && m.count>0 && m.level>1) items.push(buildSelectedMonsterObj(m,'normal'));
     if(m.shinyDiscovered && m.shinyCount>0 && m.shinyLevel>1) items.push(buildSelectedMonsterObj(m,'shiny'));
     if(m.gmaxDiscovered && m.gmaxCount>0 && m.gmaxLevel>1) items.push(buildSelectedMonsterObj(m,'gmax'));
+    if(m.megaDiscovered && m.megaCount>0 && m.megaLevel>1) items.push(buildSelectedMonsterObj(m,'mega'));
   });
   if(!items.length){ wrap.innerHTML = '<div class="empty">초기화할 수 있는(레벨 2 이상) 몬스터가 없어요.</div>'; return; }
   wrap.innerHTML = items.map(m=>{
@@ -688,6 +913,110 @@ async function mdUseResetCoupon(effId){
     mdCloseResetCoupon();
     checkMe();
   }catch(e){ showToast('오류: '+e.message); }
+}
+
+/* 🏯 100층 던전 (혼자 도전) */
+let tw = null, twSel = [], twBusy = false, twCdTimer = null;
+const twEsc = (t) => escapeHtml(t);
+function twEffTag(m){ if(m==null) return ''; if(m===0) return '<span class="ef zero">효과 없음</span>'; if(m>=2) return `<span class="ef up">▲${m}배</span>`; if(m<1) return `<span class="ef dn">▼${m}배</span>`; return ''; }
+async function twOpen(){
+  if(!webUserId || !myTag){ showToast('먼저 채팅으로 도감 인증을 해주세요'); return; }
+  document.getElementById('twBg').classList.add('show');
+  twSel = []; document.getElementById('twResult').style.display='none'; document.getElementById('twMain').style.display='block';
+  await twLoad();
+}
+function twClose(){ document.getElementById('twBg').classList.remove('show'); clearInterval(twCdTimer); }
+async function twLoad(){
+  try{
+    const r = await fetch(`${SERVER}/monsterdex/${DJ_ID}/tower?webUserId=${encodeURIComponent(webUserId)}`); const d = await r.json();
+    if(!d.success){ showToast(d.error||'불러오기 실패'); return; }
+    tw = d; twRender();
+  }catch(e){ showToast('오류: '+e.message); }
+}
+function twRenderBar(best){
+  const total = (tw && tw.total) || 100;
+  document.getElementById('twBest').textContent = best>=total ? `🏆 ${total}층 정복!` : `최고 ${best}층`;
+  document.getElementById('twBar').innerHTML = Array.from({length:10},(_,i)=>{ const p = Math.max(0, Math.min(10, best - i*10))*10; return `<i title="${i*10+1}~${i*10+10}층"><b style="--p:${p}%"></b></i>`; }).join('');
+  const sub = document.getElementById('twBtnSub'); if(sub) sub.textContent = best>=total ? `🏆 ${total}층 정복 완료` : best>0 ? `내 기록 ${best}층 · 다음은 ${best+1}층` : '혼자 도전 · 1층부터 올라가요';
+}
+function twRender(){
+  twRenderBar(tw.best||0);
+  const n = tw.next, fl = document.getElementById('twFloor');
+  if(!n){
+    fl.className='tw-floor boss'; fl.innerHTML='<div style="font-size:54px">🏆</div><div class="nm">100층을 모두 정복했어요!</div><div class="hint">당신이 진정한 던전 마스터예요</div>';
+    document.getElementById('twGrid').innerHTML=''; document.getElementById('twGo').style.display='none'; document.getElementById('twPickTxt').textContent=''; document.getElementById('twSelN').textContent='';
+  } else {
+    fl.className = 'tw-floor'+(n.boss?' boss':'');
+    fl.innerHTML = `<div class="fl"><em>${n.n}</em>층${n.boss?'<span class="bossbadge">👑 보스</span>':''}</div>
+      <img src="${twEsc(n.image)}" alt="" onerror="this.style.visibility='hidden'">
+      <div class="nm">${twEsc(n.name)}</div>
+      <div class="tw-meta"><span>🔰 ${twEsc(mdTypeLabel(n.types))}</span><span>💪 내 팀 공격력의 ${n.ratio}%</span><span>✨ 첫 클리어 +${n.reward}P</span></div>`;
+    document.getElementById('twGo').style.display='block';
+    twRenderGrid();
+  }
+  const rk = tw.ranking||[];
+  document.getElementById('twRank').innerHTML = '<div style="font-weight:800;margin-bottom:4px">🏆 던전 랭킹</div>' + (rk.length ? rk.map((x,i)=>`<div class="row${x.me?' me':''}"><b>${['🥇','🥈','🥉'][i]||i+1}</b><span>${twEsc(x.nick)}</span><span>${x.best}층</span></div>`).join('') : '<div class="hint">아직 기록이 없어요. 첫 번째 도전자가 되어보세요!</div>');
+  twCooldown(tw.cooldownSec||0);
+}
+function twRenderGrid(){
+  const pick = tw.pick||3, eff = tw.eff||{};
+  const owned = dexList.filter(m=>m.count>0).slice().sort((a,b)=>((eff[b.id]??1)-(eff[a.id]??1)) || ((b.power||0)-(a.power||0)));
+  const need = Math.min(pick, owned.length);
+  document.getElementById('twPickTxt').textContent = need ? `데려갈 몬스터 ${need}마리를 골라주세요` : '보유한 몬스터가 없어요';
+  document.getElementById('twSelN').textContent = `${twSel.length}/${need}`;
+  document.getElementById('twGrid').innerHTML = owned.length ? owned.map(m=>{ const k = twSel.indexOf(String(m.id));
+    return `<div class="tw-cell${k>=0?' sel':''}" onclick="twToggle('${twEsc(String(m.id))}')">${twEffTag(eff[m.id])}${k>=0?`<span class="no">${k+1}</span>`:''}
+      <img src="${twEsc(m.image)}" alt="" onerror="this.style.visibility='hidden'"><div class="nm">${twEsc(m.name)}</div><div class="ty">${twEsc(mdTypeLabel(m.types))}</div></div>`; }).join('') : '<div class="hint">채팅에서 먼저 몬스터를 잡아보세요.</div>';
+  twGoState();
+}
+function twToggle(id){
+  const pick = (tw&&tw.pick)||3; const k = twSel.indexOf(id);
+  if(k>=0) twSel.splice(k,1); else { if(twSel.length>=pick){ showToast(`${pick}마리까지 고를 수 있어요`); return; } twSel.push(id); }
+  twRenderGrid();
+}
+function twGoState(){
+  const b = document.getElementById('twGo'); const owned = dexList.filter(m=>m.count>0).length; const need = Math.min((tw&&tw.pick)||3, owned);
+  const cd = (tw && tw._cd) || 0;
+  b.disabled = twBusy || cd>0 || !need || twSel.length<need;
+  b.textContent = twBusy ? '⚔️ 싸우는 중…' : cd>0 ? `⏱ ${cd}초 뒤 다시 도전` : twSel.length<need ? `몬스터를 ${need}마리 골라주세요` : `⚔️ ${tw.next?tw.next.n:''}층 도전하기`;
+}
+function twCooldown(sec){
+  clearInterval(twCdTimer); tw._cd = sec; twGoState();
+  if(sec>0) twCdTimer = setInterval(()=>{ tw._cd = Math.max(0,(tw._cd||0)-1); twGoState(); if(!tw._cd) clearInterval(twCdTimer); },1000);
+}
+async function twChallenge(){
+  if(twBusy) return; twBusy = true; twGoState();
+  try{
+    const r = await fetch(`${SERVER}/monsterdex/${DJ_ID}/tower/challenge`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({webUserId,monsterIds:twSel})});
+    const d = await r.json();
+    twBusy = false;
+    if(!d.success){ showToast(d.error||'도전 실패'); twGoState(); return; }
+    twShowResult(d);
+  }catch(e){ twBusy = false; twGoState(); showToast('오류: '+e.message); }
+}
+function twShowResult(d){
+  document.getElementById('twMain').style.display='none';
+  const box = document.getElementById('twResult'); box.style.display='block';
+  const pct = Math.min(100, d.total/Math.max(1,d.enemy)*100/1.6);
+  box.innerHTML = `<div class="tw-res">
+    <div class="hint" style="margin:0">${d.floor}층${d.boss?' 👑 보스':''} · ${twEsc(d.foe.name)} (${twEsc(mdTypeLabel(d.foe.types))})</div>
+    <div class="tw-vs"><span style="font-size:13px;font-weight:800">내 팀</span><span style="font-size:22px">⚔️</span><img src="${twEsc(d.foe.image)}" alt="" onerror="this.style.visibility='hidden'"></div>
+    <div class="tw-gauge${d.win?'':' lose'}" style="--x:${100/1.6}%"><b id="twGaugeFill"></b><i></i></div>
+    <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text-dim)"><span>내 피해량 <b style="color:#fff">${d.total.toLocaleString()}</b></span><span>적 체력 <b style="color:#fff">${d.enemy.toLocaleString()}</b></span></div>
+    <div class="tw-hits">${d.hits.map((h,i)=>`<div class="tw-hit" style="animation-delay:${.2+i*.25}s"><img src="${twEsc(h.image)}" alt="" onerror="this.style.visibility='hidden'"><span>${twEsc(h.name)}</span>${twEffTag(h.mult)||''}<span class="d">${h.dmg.toLocaleString()}</span></div>`).join('')}</div>
+    <div class="big ${d.win?'win':'lose'}" id="twVerdict" style="opacity:0;transition:opacity .4s">${d.win?`🎉 ${d.floor}층 클리어!`:'💥 실패…'}</div>
+    <div class="hint" id="twVerdictSub" style="opacity:0;transition:opacity .4s">${d.win?`✨ 포인트 +${d.reward}P (보유 ${d.points.toLocaleString()}P)${d.megaStone?'<br><b style="color:#5ad1ff;font-size:14px">💎 메가스톤 획득!</b>':''}`:'타입 상성이 좋은 몬스터로 다시 도전해보세요!'}</div>
+    <button class="btn tw-go" onclick="twAgain()">${d.win && d.next ? `➡️ ${d.next.n}층으로` : '🔁 다시 도전'}</button>
+  </div>`;
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{ document.getElementById('twGaugeFill').style.width = pct+'%'; }));
+  setTimeout(()=>{ ['twVerdict','twVerdictSub'].forEach(id=>{ const e=document.getElementById(id); if(e) e.style.opacity=1; }); }, 300 + d.hits.length*250 + 600);
+  twRenderBar(d.best);
+  if(d.win){ myPoints = d.points; const mp = document.getElementById('myPoints'); if(mp) mp.textContent = d.points; }
+  if(d.megaStone){ myMegaStones = d.megaStones; const ms = document.getElementById('myMegaStones'); if(ms) ms.textContent = d.megaStones; setTimeout(()=>showToast('💎 메가스톤을 얻었어요! 도감에서 메가진화할 수 있어요'), 300 + d.hits.length*250 + 900); }
+}
+async function twAgain(){
+  document.getElementById('twResult').style.display='none'; document.getElementById('twMain').style.display='block';
+  await twLoad();
 }
 
 /* 🗺️ 던전 탐험 — 2~4명이 파티 코드로 모여서, 인당 정해진 마리 수만큼 몬스터를 데려가 함께 도전한다 */
@@ -957,7 +1286,7 @@ function mdRenderDungeonResult(result){
     </div>
   `).join('');
   document.getElementById('dungeonResultReward').innerHTML = result.cleared
-    ? `✨ 보상 포인트 ${result.rewardPoints}P를 파티원 ${result.party.length}명이 나눠서 각자 <span style="color:var(--gold)">+${result.sharePerMember}P</span> 받았어요!`
+    ? `✨ 보상 포인트 ${result.rewardPoints}P를 파티원 ${result.party.length}명이 나눠서 각자 <span style="color:var(--gold)">+${result.sharePerMember}P</span> 받았어요!`+((result.megaWinners||[]).length?`<div style="margin-top:6px;color:#5ad1ff">💎 메가스톤 획득: ${result.megaWinners.map(escapeHtml).join(', ')}</div>`:'')
     : `아쉽지만 층을 넘지 못해서 보상이 없어요. 몬스터를 더 키워서 다시 도전해보세요!`;
 }
 

@@ -616,6 +616,34 @@ summary{font-size:13px;color:var(--accent);cursor:pointer}
 .sticker-preview-chip{display:none;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:6px 10px;margin-top:8px}
 .sticker-preview-chip img{width:28px;height:28px;object-fit:contain}
 .sticker-preview-chip span{font-size:12.5px;color:var(--text)}
+
+/* ⭐ 우리 방 특별 몬스터 */
+.mcsp-wrap{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.mcsp{position:relative;border:1px solid var(--border);border-radius:14px;padding:12px;background:var(--surface2);display:flex;flex-direction:column;gap:8px}
+.mcsp .sp-top{display:flex;gap:10px;align-items:center}
+.mcsp .sp-img{width:64px;height:64px;flex:none;border-radius:12px;border:2px dashed var(--border);display:grid;place-items:center;cursor:pointer;overflow:hidden;background:var(--surface);font-size:11px;color:var(--muted);text-align:center;line-height:1.3}
+.mcsp .sp-img img{width:100%;height:100%;object-fit:contain}
+.mcsp .sp-img.has{border-style:solid}
+.mcsp .sp-name{flex:1;min-width:0;font-weight:700}
+.mcsp .sp-del{position:absolute;top:8px;right:8px}
+.mcsp .sp-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.mcsp .sp-grid label,.mcsp .sp-row label{font-size:11px;color:var(--muted);margin:0 0 2px}
+.mcsp input[type=number],.mcsp select{width:100%;padding:5px;font-size:12px}
+.mcsp .sp-row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.mcsp .sp-pct{font-size:11.5px;font-weight:700;color:var(--purple2,#8b3cf0)}
+.mcsp label.sp-leg{display:flex!important;flex-direction:row;align-items:center;gap:6px;margin:0;font-size:12px;color:var(--muted);cursor:pointer;white-space:nowrap}
+.mcsp label.sp-leg input{width:auto!important;margin:0;flex:none}
+.mcsp .sp-name{width:100%}
+.mcsp-empty{grid-column:1/-1;border:2px dashed var(--border);border-radius:14px;padding:26px 12px;text-align:center;color:var(--muted);font-size:13px}
+
+/* 🐾 몬스터잡기 상단 메뉴 (설정 · 특별 몬스터 · 상점 … 바로 이동) */
+.mcnav{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:8px;margin:0 0 14px;padding:8px;border-radius:14px;background:var(--surface,#fff);border:1px solid var(--border);box-shadow:0 6px 18px rgba(15,42,58,.08)}
+.mcnav-tabs{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:6px}
+.mcnav-tabs::-webkit-scrollbar{display:none}
+.mcnav-tabs button{flex:none;border:1px solid var(--border);background:var(--surface2);color:var(--text);border-radius:999px;padding:7px 13px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s,border-color .15s}
+.mcnav-tabs button:hover{border-color:var(--accent,#0ea5e9)}
+.mcnav-tabs button.on{background:var(--accent,#0ea5e9);border-color:var(--accent,#0ea5e9);color:#fff}
+.mcnav-save{flex:none;border:0;border-radius:999px;padding:8px 14px;font:inherit;font-size:12.5px;font-weight:800;color:#fff;cursor:pointer;background:linear-gradient(135deg,#0ea5e9,#fb923c)}
 </style>
 <script>(function(){try{var t=localStorage.getItem('theme');if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
 <script>
@@ -6052,6 +6080,7 @@ if (window.bcast) setTimeout(() => {
 
       <!-- 🐾 몬스터 잡기 -->
       <div class="panel" data-panel="monstercatch">
+        <div class="mcnav" id="mcNav"><div class="mcnav-tabs" id="mcNavTabs"></div><button class="mcnav-save" onclick="saveMonsterCatch()">💾 저장</button></div>
         <div class="card">
           <div class="card-title"><span>🐾 몬스터 잡기 설정</span><button class="btn-connect" style="padding:6px 14px;font-size:12px" onclick="saveMonsterCatch()">💾 저장</button></div>
           <p class="hint" style="margin-bottom:12px">설정한 시간마다 채팅에 랜덤 몬스터가 나타나요. 시청자가 명령어로 잡으면 각자 도감에 기록되는 수집형 미니게임이에요. 사이드바에서 이 메뉴를 켜두면 바로 동작해요 (별도 활성화 버튼 없음).</p>
@@ -6197,6 +6226,13 @@ if (window.bcast) setTimeout(() => {
           <div id="mcGlobalLockedBanner" style="display:none;background:rgba(139,60,240,.12);border:1px solid var(--purple2, #8b3cf0);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:12.5px">🌍 관리자가 전체 몬스터 도감을 통합 관리 중이에요. 아래 목록은 읽기 전용이고, 개인적으로 수정할 수 없어요.</div>
           <p class="hint" style="margin-bottom:12px">등장시킬 몬스터를 스티커로 골라주세요. 등장 가중치가 높을수록 자주 나오고, 잡기 확률은 "각자 확률판정" 모드일 때만 사용돼요. 공격력/특성/필살기는 아래 ⚔️ 대결(PvP)에서 쓰여요 — 전부 자유롭게 직접 지어주시면 돼요.</p>
           <div id="mcMonstersWrap" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px"></div>
+        </div>
+
+        <div class="card" id="mcSpecialCard">
+          <div class="card-title"><span>⭐ 우리 방 특별 몬스터 <small id="mcSpCount" style="font-weight:600;color:var(--muted)">0/5</small></span><button class="btn-gray" id="mcSpAddBtn" style="padding:6px 14px;font-size:12px" onclick="addMcSpecial()">+ 특별 몬스터 추가</button></div>
+          <p class="hint" style="margin-bottom:12px">위 몬스터 도감과 따로, <b>우리 방에서만 나오는 특별 몬스터</b>를 <b>최대 5마리</b>까지 만들 수 있어요. 잡은 특별 몬스터는 시청자 도감에 그대로 남아요.</p>
+          <div id="mcSpWrap" class="mcsp-wrap"></div>
+          <div class="hint" style="margin-top:10px">💾 다 넣었으면 위쪽 <b>💾 저장</b>을 눌러야 반영돼요.</div>
         </div>
 
         <div class="card">
@@ -14735,7 +14771,30 @@ async function saveMonsterG2(){
     if(d.success){showToast('2세대 설정 저장 완료 ✓');loadMonsterG2();}else showToast(d.error||'저장 실패');
   }catch(e){showToast('오류: '+e.message);}
 }
+// 🐾 몬스터잡기 상단 메뉴 — 카드 제목을 보고 묶어서, 누르면 그 묶음만 보여줘요 (전체 보기도 있어요)
+const MC_SECS=[['basic','⚙️ 기본 설정',/몬스터 잡기 설정|^💬\s*안내 멘트/],['dex','👾 몬스터 도감',/도감 관리/],['special','⭐ 특별 몬스터',/특별 몬스터/],['ball','🎒 포획볼',/포획볼/],['shop','🏪 상점',/상점/],['battle','⚔️ 대결',/대결/],['evo','🌟 진화',/진화/],['boss','🌿 보스',/보스/],['dungeon','🗺️ 던전',/던전/],['g2','🐾 2세대 기능',/2세대/]];
+function mcNavInit(){
+  const pg=document.querySelector('.panel[data-panel="monstercatch"]'), tabs=document.getElementById('mcNavTabs');
+  if(!pg||!tabs) return;
+  const cards=[...pg.children].filter(c=>c.classList&&c.classList.contains('card'));
+  cards.forEach(c=>{ const t=((c.querySelector('.card-title')||{}).textContent||'').trim(); const sec=MC_SECS.find(x=>x[2].test(t)); c.dataset.mcsec=sec?sec[0]:'basic'; });
+  const used=MC_SECS.filter(x=>cards.some(c=>c.dataset.mcsec===x[0]));
+  tabs.innerHTML=used.map(x=>`<button data-k="${x[0]}" onclick="mcNavShow('${x[0]}')">${x[1]}</button>`).join('')+'<button data-k="all" onclick="mcNavShow(\'all\')">📋 전체 보기</button>';
+  let k='basic'; try{ k=localStorage.getItem('edn_mcnav')||'basic'; }catch(_){}
+  if(!used.some(x=>x[0]===k)&&k!=='all') k='basic';
+  mcNavShow(k,true);
+}
+function mcNavShow(k,quiet){
+  const pg=document.querySelector('.panel[data-panel="monstercatch"]'); if(!pg) return;
+  [...pg.children].forEach(c=>{ if(c.dataset&&c.dataset.mcsec) c.style.display=(k==='all'||c.dataset.mcsec===k)?'':'none'; });
+  document.querySelectorAll('#mcNavTabs button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));
+  const on=document.querySelector('#mcNavTabs button.on'); if(on&&on.scrollIntoView) on.scrollIntoView({block:'nearest',inline:'center'});
+  try{ localStorage.setItem('edn_mcnav',k); }catch(_){}
+  if(!quiet){ const h=document.getElementById('mcNav'); if(h&&h.scrollIntoView) h.scrollIntoView({block:'start'}); }
+}
+
 async function loadMonsterCatch(){
+  mcNavInit(); // 🐾 상단 메뉴
   try{
     const res=await fetch(SERVER+'/monstercatch/settings',{headers:authHeaders()});
     const d=await res.json();
@@ -14823,8 +14882,11 @@ async function loadMonsterCatch(){
     document.getElementById('mcMsgBuyBox').value=shop.msgBuyBox||'';
     mcShopItems=(shop.items||[]).map(x=>({...x}));
     renderMcShopItems();
-    mcMonsters=(s.monsters||[]).map(x=>({...x}));
+    // 몬스터 목록 (⭐ 특별 몬스터는 따로 관리해서 여기선 빼요)
+    mcMonsters=(s.monsters||[]).filter(x=>!String(x.id||'').startsWith('sp_')).map(x=>({...x}));
+    mcSpecials=(s.specialMonsters||[]).map(x=>({...x}));
     renderMcMonsters();
+    renderMcSpecials();
     renderMcDungeonList(); // ⚠️ mcMonsters를 채운 뒤에 그려야 던전 층 편집기의 몬스터 드롭다운이 제대로 나온다
     // 🐾 [자동화] 몬스터가 하나도 등록 안 되어있으면(첫 사용) 포켓몬 1세대 151마리를 자동으로
     // 등록하고 곧바로 저장까지 해준다 — 예전엔 "일괄 등록" 버튼 누르고 또 "저장"까지 따로
@@ -14945,8 +15007,76 @@ function removeMcDungeonAt(i){
   renderMcDungeonList();
 }
 
+// ⭐ 우리 방 특별 몬스터 (최대 5마리 · 이 방에서만 나와요)
+let mcSpecials=[];
+const MC_SP_MAX=5;
+const MC_SP_TYPES=['노말','불꽃','물','전기','풀','얼음','격투','독','땅','비행','에스퍼','벌레','바위','고스트','드래곤','악','강철','페어리'];
+function mcSpPct(w){
+  const base=mcMonsters.reduce((a,m)=>a+(Number(m.weight)||0),0);
+  const all=base+mcSpecials.reduce((a,m)=>a+(Number(m.weight)||0),0);
+  if(!all) return '';
+  const p=(Number(w)||0)/all*100;
+  return p>=10?p.toFixed(0):p>=1?p.toFixed(1):p.toFixed(2);
+}
+function renderMcSpecials(){
+  const wrap=document.getElementById('mcSpWrap'); if(!wrap) return;
+  document.getElementById('mcSpCount').textContent=mcSpecials.length+'/'+MC_SP_MAX;
+  const add=document.getElementById('mcSpAddBtn'); add.disabled=mcSpecials.length>=MC_SP_MAX; add.style.opacity=add.disabled?.5:1;
+  if(!mcSpecials.length){ wrap.innerHTML='<div class="mcsp-empty">⭐ 아직 특별 몬스터가 없어요<br>"+ 특별 몬스터 추가"를 눌러 우리 방만의 몬스터를 만들어보세요</div>'; return; }
+  const tOpt=(sel,none)=>(none?'<option value="">없음</option>':'')+MC_SP_TYPES.map(t=>`<option ${t===sel?'selected':''}>${t}</option>`).join('');
+  wrap.innerHTML=mcSpecials.map((m,i)=>`
+    <div class="mcsp">
+      <button class="icon-btn danger sp-del" onclick="removeMcSpecial(${i})" title="삭제">🗑</button>
+      <div class="sp-top">
+        <label class="sp-img ${m.image?'has':''}" title="이미지 올리기">${m.image?`<img src="${escapeAttr(m.image)}" onerror="this.remove()">`:'📷<br>이미지'}<input type="file" accept="image/*" hidden onchange="uploadMcSpecialImage(${i},this.files[0])"></label>
+        <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;padding-right:26px">
+          <input type="text" class="sp-name" maxlength="40" value="${escapeAttr(m.name||'')}" placeholder="몬스터 이름" oninput="mcSpecials[${i}].name=this.value">
+          <label class="sp-leg"><input type="checkbox" ${m.legendary?'checked':''} onchange="mcSpecials[${i}].legendary=this.checked"><span>✨ 전설 몬스터</span></label>
+        </div>
+      </div>
+      <div class="sp-grid">
+        <div><label>출현 가중치</label><input type="number" min="1" max="1000" value="${m.weight!=null?m.weight:10}" oninput="mcSpecials[${i}].weight=Number(this.value)||1;document.getElementById('mcSpPct${i}').textContent=mcSpPct(this.value)"></div>
+        <div><label>잡기 확률 %</label><input type="number" min="1" max="100" value="${m.catchRate!=null?m.catchRate:50}" oninput="mcSpecials[${i}].catchRate=Number(this.value)||1"></div>
+        <div><label>공격력</label><input type="number" min="1" max="9999" value="${m.power!=null?m.power:300}" oninput="mcSpecials[${i}].power=Number(this.value)||1"></div>
+      </div>
+      <div class="sp-pct">🎯 나올 확률 약 <span id="mcSpPct${i}">${mcSpPct(m.weight!=null?m.weight:10)}</span>% (몬스터가 나올 때마다)</div>
+      <div class="sp-row">
+        <div><label>타입 1</label><select onchange="mcSpecials[${i}].types=[this.value,(mcSpecials[${i}].types||[])[1]||''].filter(Boolean)">${tOpt((m.types||[])[0]||'노말')}</select></div>
+        <div><label>타입 2</label><select onchange="mcSpecials[${i}].types=[(mcSpecials[${i}].types||[])[0]||'노말',this.value].filter(Boolean)">${tOpt((m.types||[])[1]||'',true)}</select></div>
+      </div>
+      <input type="text" maxlength="200" value="${escapeAttr((m.moves||[]).join(', '))}" placeholder="필살기 (쉼표로 구분, 예: 별빛세례, 꼬리흔들기)" style="font-size:12px" oninput="mcSpecials[${i}].moves=this.value.split(',').map(x=>x.trim()).filter(Boolean)">
+    </div>`).join('');
+}
+function addMcSpecial(){
+  if(mcSpecials.length>=MC_SP_MAX) return showToast('특별 몬스터는 5마리까지 만들 수 있어요');
+  mcSpecials.push({id:'new'+Date.now(),name:'',image:'',weight:10,catchRate:50,power:300,types:['노말'],moves:[],legendary:false});
+  renderMcSpecials();
+}
+function removeMcSpecial(i){
+  const m=mcSpecials[i];
+  if(m&&m.name&&!confirm(`[${m.name}]을(를) 지울까요? (이미 잡은 시청자 도감에는 남아요)`)) return;
+  mcSpecials.splice(i,1); renderMcSpecials();
+}
+async function uploadMcSpecialImage(i,file){
+  if(!file)return;
+  if(file.size>60*1024*1024){ showToast('60MB 이하 이미지만 업로드할 수 있어요'); return; }
+  const reader=new FileReader();
+  reader.onload=async()=>{
+    try{
+      showToast('이미지 업로드 중...');
+      const res=await fetch(SERVER+'/images/upload',{method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},body:JSON.stringify({dataUrl:reader.result,filename:file.name})});
+      const d=await res.json();
+      if(!d.success){ showToast(d.error||'업로드 실패'); return; }
+      mcSpecials[i].image=d.url; renderMcSpecials();
+      showToast('이미지 첨부 완료! 저장을 눌러야 최종 반영돼요.');
+    }catch(e){ showToast('오류: '+e.message); }
+  };
+  reader.readAsDataURL(file);
+}
+
 function renderMcMonsters(){
   const wrap=document.getElementById('mcMonstersWrap');
+  if(!wrap) return; // 몬스터 목록 화면은 없앴어요 (관리자가 관리)
   if(!mcMonsters.length){
     wrap.innerHTML='<div class="hint" style="grid-column:1/-1">아직 등록된 몬스터가 없어요. "+ 몬스터 추가"나 "카테고리로 일괄 추가"로 시작하세요.</div>';
     return;
@@ -15606,6 +15736,7 @@ async function saveMonsterCatch(){
     dungeonCooldownSec:document.getElementById('mcDungeonCooldownSec').value,
     dungeons:mcDungeons,
     monsters:mcMonsters,
+    specialMonsters:mcSpecials, // ⭐ 우리 방 특별 몬스터
     greatBallBonus:document.getElementById('mcGreatBallBonus').value,
     shop:{
       cmdShop:document.getElementById('mcCmdShop').value,
