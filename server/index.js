@@ -20826,6 +20826,7 @@ app.post('/account/migrate-local', auth.requireAuth, (req, res) => {
 
 // 본인 계정 전용 — 지금 저장된 모든 봇 설정을 JSON으로 그대로 내보낸다. (백업 / 다른 계정으로 옮길 때 사용)
 app.get('/account/settings-export', auth.requireAuth, (req, res) => {
+  if (!canExportSettings(req.djId)) return res.status(403).json({ success: false, error: '설정 내보내기는 관리자가 허용한 계정만 쓸 수 있어요' }) // 📤 관리자가 허용한 DJ만
   const settings = store.getSettings(req.djId) || {}
   res.json({ success: true, djId: req.djId, exportedAt: new Date().toISOString(), settings })
 })
@@ -21131,12 +21132,28 @@ app.get('/admin/users', auth.requireAuth, (req, res) => {
   if (req.djId !== 'sum') return res.status(403).json({ success: false, error: '권한이 없어요' })
   const adminSettings = store.getSettings(req.djId) || {}
   if (!isModuleOn(adminSettings, 'userlist', req.djId)) return res.json({ success: false, error: '유저 관리 메뉴가 꺼져있어요. 사이드바에서 먼저 켜주세요.' })
+  const exportAllowed = adminSettings.exportAllowed || {}
   const users = store.listDjSummaries().map(u => {
     const room = getRoom(u.djId)
-    return { ...u, isConnected: room.isConnected }
+    return { ...u, isConnected: room.isConnected, canExport: !!exportAllowed[u.djId] }
   })
   res.json({ success: true, users })
 })
+
+// 📤 관리자(sum) 전용 — 디제이별 설정 내보내기 허용 (허용 목록은 관리자 설정에 따로 둬서, 디제이가 설정 가져오기로 못 바꿔요)
+app.post('/admin/users/:djId/can-export', auth.requireAuth, (req, res) => {
+  if (req.djId !== 'sum') return res.status(403).json({ success: false, error: '권한이 없어요' })
+  const target = String(req.params.djId || '')
+  if (!store.exists(target)) return res.json({ success: false, error: '존재하지 않는 계정이에요' })
+  const adminSettings = store.getSettings('sum') || {}
+  const map = { ...(adminSettings.exportAllowed || {}) }
+  if ((req.body || {}).on) map[target] = true; else delete map[target]
+  adminSettings.exportAllowed = map
+  store.saveSettings('sum', adminSettings)
+  res.json({ success: true, canExport: !!map[target] })
+})
+const canExportSettings = (djId) => djId === 'sum' || !!((store.getSettings('sum') || {}).exportAllowed || {})[djId]
+app.get('/account/can-export', auth.requireAuth, (req, res) => res.json({ success: true, canExport: canExportSettings(req.djId) }))
 
 // 관리자(sum) 전용 — 비밀번호 없이 특정 디제이 계정으로 전환해서 설정을 바로 확인/수정할 수 있게 토큰을 발급한다.
 // 관리자(sum) 전용 — 현재 봇이 접속해있는 모든 디제이의 방송 채팅에 한 번에 공지 메시지를 보낸다.
