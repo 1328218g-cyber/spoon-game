@@ -8766,6 +8766,7 @@ function pbDefaultConfig() {
     boardPageSize: 60,
     placementMode: 'mixed', // 'mixed'(고정+자동) | 'fixedOnly'(고정 번호만)
     heartNeed: 50, giftNeed: 1000, chatNeed: 900, quizNeed: 100,
+    autoPoints: true, // false면 채팅·하트·스푼·유료 하트 자동 적립 안 함 (DJ가 !뽑기지급으로 직접만)
     giveHeart: 1, giveGiftRate: 1, giveChat: 1, giveHeartPresent: 10,
     gameEnabled: true, gameWinRate: 33,
     quizEnabled: true, quizIntervalMin: 5, quizTimeoutSec: 6, quizReward: 50,
@@ -9408,7 +9409,7 @@ async function handlePickboardCommand(djId, room, settings, author, authorId, li
   }
 
   if (!msg.startsWith('!')) {
-    if (tag) { pbAddPoint(pb, tag, author, 'chat', Number(pb.config.giveChat) || 0); savePickboard(djId, pb) }
+    if (tag && pb.config.autoPoints !== false) { pbAddPoint(pb, tag, author, 'chat', Number(pb.config.giveChat) || 0); savePickboard(djId, pb) }
     return
   }
 
@@ -9523,18 +9524,20 @@ async function handlePickboardCommand(djId, room, settings, author, authorId, li
   }
 
   // 인식 못한 명령어(다른 모듈 명령어 포함)도 일반 채팅처럼 점수는 적립
-  if (tag) { pbAddPoint(pb, tag, author, 'chat', Number(pb.config.giveChat) || 0); savePickboard(djId, pb) }
+  if (tag && pb.config.autoPoints !== false) { pbAddPoint(pb, tag, author, 'chat', Number(pb.config.giveChat) || 0); savePickboard(djId, pb) }
 }
 
 function handlePickboardHeartHook(djId, settings, tag, author) {
   if (!isModuleOn(settings, 'pickboard', djId) || !tag) return
   const pb = getPickboardSettings(djId, settings)
+  if (pb.config.autoPoints === false) return // 자동 적립 안 함
   pbAddPoint(pb, tag, author, 'heart', Number(pb.config.giveHeart) || 1)
   savePickboard(djId, pb)
 }
 function handlePickboardDonationHook(djId, settings, tag, author, amount) {
   if (!isModuleOn(settings, 'pickboard', djId) || !tag || amount <= 0) return
   const pb = getPickboardSettings(djId, settings)
+  if (pb.config.autoPoints === false) return // 자동 적립 안 함
   pbAddPoint(pb, tag, author, 'gift', amount * (Number(pb.config.giveGiftRate) || 1))
   savePickboard(djId, pb)
 }
@@ -9542,6 +9545,7 @@ function handlePickboardDonationHook(djId, settings, tag, author, amount) {
 function handlePickboardPaidHeartHook(djId, settings, tag, author, amount) {
   if (!isModuleOn(settings, 'pickboard', djId) || !tag || amount <= 0) return
   const pb = getPickboardSettings(djId, settings)
+  if (pb.config.autoPoints === false) return // 자동 적립 안 함
   pbAddPoint(pb, tag, author, 'heart', amount * (Number(pb.config.giveHeartPresent) || 10))
   savePickboard(djId, pb)
 }
@@ -23220,7 +23224,7 @@ app.post('/pickboard/settings', auth.requireAuth, (req, res) => {
   const pb = getPickboardSettings(req.djId, settings)
   const body = req.body || {}
 
-  const boolKeys = ['authenticated', 'gameEnabled', 'quizEnabled']
+  const boolKeys = ['authenticated', 'gameEnabled', 'quizEnabled', 'autoPoints']
   boolKeys.forEach(k => { if (body[k] != null) pb.config[k] = !!body[k] })
 
   const numKeys = ['tableSize', 'boardPageSize', 'heartNeed', 'giftNeed', 'chatNeed', 'quizNeed', 'giveHeart', 'giveGiftRate', 'giveChat', 'giveHeartPresent', 'gameWinRate', 'quizIntervalMin', 'quizTimeoutSec', 'quizReward']

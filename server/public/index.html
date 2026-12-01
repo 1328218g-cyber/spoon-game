@@ -4992,6 +4992,8 @@ if (window.bcast) setTimeout(() => {
               <div class="ft-row-toggle"><label class="switch"><input type="checkbox" id="pbAuthenticated" checked><span class="slider"></span></label><span>뽑기판 허용</span></div>
               <div class="ft-row-toggle"><label class="switch"><input type="checkbox" id="pbGameEnabled" checked><span class="slider"></span></label><span>가위바위보 사용</span></div>
               <div class="ft-row-toggle"><label class="switch"><input type="checkbox" id="pbQuizEnabled" checked><span class="slider"></span></label><span>돌발퀴즈 사용</span></div>
+              <div class="ft-row-toggle"><label class="switch"><input type="checkbox" id="pbAutoPoints" checked onchange="pbSyncAutoPoints()"><span class="slider"></span></label><span>지급 점수 사용 (채팅·하트·스푼 자동 적립)</span></div>
+              <div class="ft-field-hint" id="pbAutoPointsHint" style="display:none;margin:-4px 0 6px">끄면 채팅·하트·스푼으로 점수가 자동으로 안 쌓여요. 뽑기권은 DJ가 지급 명령어로 직접 줄 때만 생겨요.</div>
 
               <div class="btn-row" style="grid-template-columns:1fr 1fr;margin-top:14px">
                 <div><label>뽑기판 크기</label><input type="number" id="pbTableSize" value="60" min="1" max="500"></div>
@@ -17972,6 +17974,7 @@ async function loadPbSettings(){
     document.getElementById('pbAuthenticated').checked=pbConfig.authenticated!==false;
     document.getElementById('pbGameEnabled').checked=pbConfig.gameEnabled!==false;
     document.getElementById('pbQuizEnabled').checked=pbConfig.quizEnabled!==false;
+    document.getElementById('pbAutoPoints').checked=pbConfig.autoPoints!==false;
     document.getElementById('pbTableSize').value=pbConfig.tableSize??60;
     document.getElementById('pbBoardPageSize').value=pbConfig.boardPageSize??60;
     document.getElementById('pbPlacementMode').value=pbConfig.placementMode||'mixed';
@@ -17996,9 +17999,16 @@ async function loadPbSettings(){
     document.getElementById('pbCmdRemove').value=(pbConfig.cmdRemove||'!뽑기제거').replace(/^!/,'');
     document.getElementById('pbCmdTransfer').value=(pbConfig.cmdTransfer||'!뽑기양도').replace(/^!/,'');
     document.getElementById('pbCmdReset').value=(pbConfig.cmdReset||'!뽑기정보').replace(/^!/,'');
+    pbSyncAutoPoints();
     renderPbItems();
     renderPbQuiz();
   }catch(e){}
+}
+// 지급 점수 끄면 자동 적립 관련 칸은 흐리게
+function pbSyncAutoPoints(){
+  const on=document.getElementById('pbAutoPoints').checked;
+  document.getElementById('pbAutoPointsHint').style.display=on?'none':'';
+  ['pbHeartNeed','pbGiftNeed','pbChatNeed','pbGiveChat','pbGiveHeart','pbGiveHeartPresent','pbGiveGiftRate'].forEach(id=>{ const el=document.getElementById(id); if(el){ el.disabled=!on; const box=el.closest('div'); if(box) box.style.opacity=on?'':'.45'; } });
 }
 
 function pbCollectConfig(){
@@ -18006,6 +18016,7 @@ function pbCollectConfig(){
     authenticated:document.getElementById('pbAuthenticated').checked,
     gameEnabled:document.getElementById('pbGameEnabled').checked,
     quizEnabled:document.getElementById('pbQuizEnabled').checked,
+    autoPoints:document.getElementById('pbAutoPoints').checked,
     tableSize:Number(document.getElementById('pbTableSize').value)||60,
     boardPageSize:Number(document.getElementById('pbBoardPageSize').value)||60,
     placementMode:document.getElementById('pbPlacementMode').value,
