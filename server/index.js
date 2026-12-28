@@ -6725,7 +6725,8 @@ function liveRankCutValue(item) {
   }
   return null
 }
-const LIVE_RANK_CHECKPOINTS = [1, 10, 110, 410]
+const choicecut = require('./choicecut') // 🎖️ 초이스 등급컷 % (탑초 11 · 빨초 110 · 노초 410)
+const LIVE_RANK_CHECKPOINTS = choicecut.CHECKPOINTS
 function liveRankBracketLabel(rank) {
   for (let i = 0; i < LIVE_RANK_CHECKPOINTS.length; i++) {
     const cur = LIVE_RANK_CHECKPOINTS[i]
@@ -6756,7 +6757,7 @@ function buildLiveRankSnapshot(djTag) {
   const aboveCut = above ? liveRankCutValue(above) : null
   const belowCut = below ? liveRankCutValue(below) : null
 
-  // 🏆 주요 랭킹 컷(1/10/110/410위)
+  // 🏆 주요 랭킹 컷(1/11/110/410위)
   const cuts = LIVE_RANK_CHECKPOINTS.map(r => {
     const it = list[r - 1]
     return { rank: r, cut: liveRankCutValue(it), nickname: (it && it.author && it.author.nickname) || '', tag: (it && it.author && it.author.tag) || '', photo: liveRankPhotoUrl(it) }
@@ -6788,7 +6789,24 @@ function buildLiveRankSnapshot(djTag) {
     above: above ? { rank: rank - 1, nickname: (above.author && above.author.nickname) || '', tag: (above.author && above.author.tag) || '', cut: aboveCut, photo: liveRankPhotoUrl(above), diff: (cut != null && aboveCut != null) ? aboveCut - cut : null } : null,
     below: below ? { rank: rank + 1, nickname: (below.author && below.author.nickname) || '', tag: (below.author && below.author.tag) || '', cut: belowCut, photo: liveRankPhotoUrl(below), diff: (cut != null && belowCut != null) ? cut - belowCut : null } : null,
     cuts, comparisons, nearby,
+    grade: choicecut.calc(list, rank, liveRankCutValue),
   }
+}
+// 💬 !등급컷 — DJ 전용, 내 초이스 등급과 다음 등급컷까지 몇 %인지 채팅으로
+async function handleGradeCutCommand(djId, room, settings, authorId, text) {
+  if (String(text || '').trim() !== '!등급컷') return
+  const isDj = authorId != null && room.liveDjUserId != null && authorId === room.liveDjUserId
+  if (!isDj || !isModuleOn(settings, 'liverank', djId)) return
+  try {
+    const djTag = getLiveRankDjTag(settings)
+    if (!djTag) { sendChatSplit(djId, '⚠️ 등록된 고유닉이 없어요. 월간 DJ 컷랭킹 메뉴에서 고유닉을 등록해주세요.', 150, 600); return }
+    if (!dashRankCache.next_choice.length || Date.now() - dashRankCache.lastScanned > DASH_RANK_AUTO_REFRESH_MS) {
+      const r = await scanDashRank(djId)
+      if (!r.success && !dashRankCache.next_choice.length) { sendChatSplit(djId, `⚠️ ${r.error}`, 150, 600); return }
+    }
+    const snap = buildLiveRankSnapshot(djTag)
+    sendChatSplit(djId, snap.success ? choicecut.text(snap.nickname, snap.grade) : `⚠️ ${snap.error}`, 150, 600)
+  } catch (e) { console.log('[월간DJ컷랭킹] !등급컷 실패:', e.message) }
 }
 // 매 스캔 직후 호출 — 순위 스냅샷을 히스토리에 남긴다 (최근 50개까지만 보관)
 function recordLiveRankHistory(djId, lr, djTag) {
@@ -18573,6 +18591,7 @@ async function connectSpoonForDj(djId, liveId, roomToken) {
           handleManagerTokenCommand(djId, room, settings, author, authorId, actTag, text)
           handleNoticeCommand(djId, room, settings, author, authorId, text)
           handleWebNoticeCommand(djId, room, settings, author, authorId, text)
+          handleGradeCutCommand(djId, room, settings, authorId, text) // 🎖️ !등급컷
           handleMemo2Command(djId, room, settings, author, authorId, text, liveId)
           handleRaffleCommand(djId, room, settings, author, authorId, liveId, text)
           handleDiceCommand(djId, settings, author, text)
