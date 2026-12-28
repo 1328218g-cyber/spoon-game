@@ -599,143 +599,210 @@ ipcMain.on('bcast:grant', async (e, m) => {
   } catch (err) { toSpoon('__ediGrantDone', { error: err.message || String(err) }) }
 })
 
-// 📮 스푼 편지함 — 방송 창 "받은 아이템" 메뉴에서 열면 사연 목록을 불러온다
-//    · 편지함 번호: 스푼이 방에 보내주는 LivePlayMailbox 이벤트를 에디냥 봇이 받아서 /status 에 같이 알려줌
-//    · 사연 목록: GET kr-api /play/mailbox/{번호}/messages/ (방송 창 DJ 로그인으로)
+// 📮 편지함 · 📊 투표함 — 공식 에디냥(1번)과 같은 방식
+//    · 지금 방송·진행 중인 편지함/투표는 방송 창 DJ 스푼 로그인으로 직접 물어봐요 (GET /play/status/?live_id=)
+//      예전엔 에디냥 봇이 방에서 받은 스푼 이벤트로만 알아서, 봇이 늦게 들어왔거나 이벤트를 못 받으면 안 보였어요
+//    · 공개 · 종료 · 삭제 · 열기도 스푼 앱과 같은 요청으로
+const SP_API = 'https://kr-api.spooncast.net'
+const SP_HDR = { Accept: 'application/json', Origin: 'https://www.spooncast.net', Referer: 'https://www.spooncast.net/' }
+const COUNT_KEYS = ['count', 'vote_count', 'poll_count', 'votes', 'total_count', 'item_count']
+const spFirst = (j) => (j && Array.isArray(j.results) ? j.results[0] : j) || {}
+function jwtUid(t) {
+  try {
+    const p = JSON.parse(Buffer.from(String(t).split('.')[1] || '', 'base64url').toString('utf8'))
+    const u = p.sub || p.user_id || p.userId || p.uid || p.id
+    return /^\d+$/.test(String(u)) ? String(u) : null
+  } catch (_) { return null }
+}
+async function spRaw(tok, method, url, body) {
+  try {
+    const form = body instanceof URLSearchParams
+    const ac = new AbortController(); const to = setTimeout(() => ac.abort(), 12000)
+    const r = await session.fromPartition(SPOON_PARTITION).fetch(url.startsWith('http') ? url : SP_API + url, {
+      method, signal: ac.signal,
+      headers: { ...SP_HDR, Authorization: 'Bearer ' + tok, 'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json' },
+      body: body === undefined ? undefined : form ? body.toString() : JSON.stringify(body),
+    })
+    clearTimeout(to)
+    const t = await r.text()
+    return { s: r.status, t }
+  } catch (e) { return { s: 0, t: '연결 실패 ' + (e && e.message) } }
+}
+async function spGetJ(tok, url) {
+  const r = await spRaw(tok, 'GET', url)
+  let j = null; try { j = JSON.parse(r.t) } catch (_) {}
+  if (r.s < 200 || r.s >= 300) { const e = new Error((j && (j.detail || j.message)) || (r.s ? '스푼 응답 ' + r.s : r.t)); e.status = r.s; throw e }
+  return j || {}
+}
+function playLog(method, url, body, status, response) { // 다운로드 › 에디냥_스푼놀이_기록.json
+  try {
+    const f = path.join(app.getPath('downloads'), '에디냥_스푼놀이_기록.json')
+    let log = []; try { log = JSON.parse(fs.readFileSync(f, 'utf-8')) } catch (_) {}
+    log.push({ at: new Date().toISOString(), from: 'edinyang', method, url, body: body instanceof URLSearchParams ? body.toString() : JSON.stringify(body), status, response: String(response || '').slice(0, 3000) })
+    fs.writeFileSync(f, JSON.stringify(log.slice(-200), null, 1), 'utf-8')
+  } catch (_) {}
+}
+// 지금 방송 번호 — 방송 창 DJ 로그인 계정 정보에서 (20초 기억) · 못 찾으면 에디냥 봇이 알고 있는 번호
+const playMe = { uid: null, at: 0, liveId: null }
+async function playLive(tok, fresh) {
+  const uid = jwtUid(tok)
+  if (!fresh && uid && playMe.uid === uid && playMe.liveId && Date.now() - playMe.at < 20000) return playMe.liveId
+  let liveId = null
+  if (uid) {
+    try {
+      const me = spFirst(await spGetJ(tok, `/users/${uid}/`))
+      liveId = me.current_live_id || (me.current_live && (me.current_live.id || me.current_live.live_id)) || null
+      if (!liveId && me.tag) {
+        try {
+          const sj = await spGetJ(tok, `https://kr-gw.spooncast.net/search/user?keyword=${encodeURIComponent(me.tag)}&page_size=20`)
+          const m = (sj.results || []).find((u) => String(u.id) === uid)
+          liveId = (m && (m.current_live_id || (m.current_live && m.current_live.id))) || null
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+  if (!liveId) { try { const st = await ediApi('/status'); if (st && st.liveId) liveId = st.liveId } catch (_) {} }
+  Object.assign(playMe, { uid, at: Date.now(), liveId: liveId ? String(liveId) : null })
+  return playMe.liveId
+}
+async function playStatus(tok, live) {
+  try { return spFirst(await spGetJ(tok, `/play/status/?live_id=${encodeURIComponent(live)}`)) } catch (_) { return null }
+}
+// 진행 중인 편지함/투표 { type, id } — 스푼에 물어보고, 안 되면 에디냥 봇이 받은 이벤트로
+async function playNow(tok, live) {
+  const st = await playStatus(tok, live)
+  if (st) {
+    const pc = st.play_content || {}
+    return { type: st.in_progress && pc.play_id ? (pc.play_type || null) : null, id: pc.play_id || null, ok: true }
+  }
+  try {
+    const s = await ediApi('/status')
+    if (s && s.poll && s.poll.id && !/END|CLOSE|FINISH|DONE/i.test(s.poll.command || '')) return { type: 'poll', id: s.poll.id, ok: false }
+    if (s && s.mailbox && s.mailbox.id && !/END|CLOSE|FINISH|DONE/i.test(s.mailbox.command || '')) return { type: 'mailbox', id: s.mailbox.id, ok: false }
+  } catch (_) {}
+  return { type: null, id: null, ok: false }
+}
+const withCount = (it) => { const k = COUNT_KEYS.find((x) => typeof it[x] === 'number'); return { ...it, item_order: it.item_order != null ? it.item_order : it.order, count: k ? it[k] : (it.count != null ? it.count : null) } }
+
 ipcMain.on('bcast:mailbox', async (e) => {
   if (!alive(bcastWin) || e.sender !== bcastWin.webContents) return
   try {
-    const st = await ediApi('/status')
-    if (!st || !st.isConnected) return toSpoon('__ediMailbox', { error: '에디냥 봇이 방에 들어와 있어야 편지함을 볼 수 있어요' })
-    const mb = st.mailbox
-    if (!mb || !mb.id) return toSpoon('__ediMailbox', { mailbox: null })
     const tok = await spoonToken()
     if (!tok) return toSpoon('__ediMailbox', { error: '방송 창에 스푼 로그인이 안 돼 있어요' })
-    const ss = session.fromPartition(SPOON_PARTITION)
-    const headers = { Authorization: 'Bearer ' + tok, Accept: 'application/json', Origin: 'https://www.spooncast.net', Referer: 'https://www.spooncast.net/' }
-    let url = `https://kr-api.spooncast.net/play/mailbox/${encodeURIComponent(mb.id)}/messages/`, messages = []
-    for (let page = 0; url && page < 5; page++) {
-      const ac = new AbortController(); const to = setTimeout(() => ac.abort(), 6000)
-      const r = await ss.fetch(url, { headers, signal: ac.signal }); clearTimeout(to)
-      if (!r.ok) { if (!messages.length) return toSpoon('__ediMailbox', { mailbox: mb, error: `스푼 응답 ${r.status}` }); break }
-      const j = await r.json()
-      messages = messages.concat(Array.isArray(j.results) ? j.results : [])
-      url = j.next && /^https:\/\/kr-api\.spooncast\.net\//.test(j.next) ? j.next : null
-    }
-    // 지금 시청자에게 공개 중인 사연 (GET /play/mailbox/{번호}/current/) — 없으면 그냥 넘어가요
-    let currentId = null
+    const live = await playLive(tok)
+    if (!live) return toSpoon('__ediMailbox', { error: '지금 방송 중이 아니에요 — 방송을 켠 계정으로 방송 창에 로그인해 주세요' })
+    const now = await playNow(tok, live)
+    if (now.type !== 'mailbox' || !now.id) return toSpoon('__ediMailbox', { mailbox: null })
+    const id = now.id
+    let info = {}; try { info = spFirst(await spGetJ(tok, `/play/mailbox/${id}/`)) } catch (_) {}
+    const mb = { id, title: info.title || '', count: info.total_count || 0 }
+    const messages = []
     try {
-      const ac = new AbortController(); const to = setTimeout(() => ac.abort(), 5000)
-      const r = await ss.fetch(`https://kr-api.spooncast.net/play/mailbox/${encodeURIComponent(mb.id)}/current/`, { headers, signal: ac.signal }); clearTimeout(to)
-      if (r.ok) { const j = await r.json(); const c = Array.isArray(j.results) ? j.results[0] : j; if (c) currentId = c.id || c.message_id || c.mailbox_message_id || null }
-    } catch (_) {}
-    toSpoon('__ediMailbox', { mailbox: mb, currentId, messages: messages.map((m) => ({ id: m.id, message: m.message, created: m.created, is_anonymous: !!m.is_anonymous, nickname: m.nickname, profile_url: m.profile_url, status: m.status })) })
+      let url = `/play/mailbox/${id}/messages/`
+      for (let n = 0; url && n < 20; n++) {
+        const j = await spGetJ(tok, url)
+        messages.push(...(Array.isArray(j.results) ? j.results : []))
+        url = j.next && /^https:\/\/kr-api\.spooncast\.net\//.test(j.next) ? j.next : ''
+      }
+    } catch (err) { if (!messages.length) return toSpoon('__ediMailbox', { mailbox: mb, error: err.message || String(err) }) }
+    let currentId = null
+    try { const c = spFirst(await spGetJ(tok, `/play/mailbox/${id}/current/`)); currentId = c && (c.id || c.message_id || c.mailbox_message_id) || null } catch (_) {}
+    toSpoon('__ediMailbox', { mailbox: mb, currentId, messages: messages.map((m) => ({ id: m.id, message: m.message || '', created: m.created, is_anonymous: !!m.is_anonymous, nickname: m.is_anonymous ? '' : (m.nickname || ''), profile_url: m.is_anonymous ? '' : (m.profile_url || ''), status: m.status })) })
   } catch (err) { toSpoon('__ediMailbox', { error: err.message || String(err) }) }
 })
 
-// 📦 컨텐츠 — 투표 시작/종료 · 편지함 열기/닫기 (스푼 PC 웹엔 없는 기능이라 보내는 값은 시청자 화면에서 본 모양으로 맞춤)
-//    스푼이 거절하면 응답을 그대로 방송 창에 보여주고 기록 파일에도 남김 → 그걸 보고 값을 고쳐요
-ipcMain.on('bcast:play-act', async (e, m) => {
-  if (!alive(bcastWin) || e.sender !== bcastWin.webContents || !m) return
-  const done = (r) => toSpoon('__ediPlayCreated', r)
-  try {
-    const tok = await spoonToken(); if (!tok) return done({ error: '방송 창에 스푼 로그인이 안 돼 있어요' })
-    const st = await ediApi('/status')
-    const liveId = st && st.liveId ? Number(st.liveId) : 0
-    if (!liveId) return done({ error: '에디냥 봇이 방에 들어와 있어야 해요 (방송 번호를 몰라요)' })
-    let method = 'POST', url = '', body = null
-    if (m.act === 'poll-create') {
-      const items = (Array.isArray(m.items) ? m.items : []).map((n) => String(n).slice(0, 30)).filter(Boolean).slice(0, 5)
-      url = 'https://kr-api.spooncast.net/play/poll/'
-      body = { live_id: liveId, title: String(m.title || '').slice(0, 40), items: items.map((name, i) => ({ item_order: i + 1, name })) }
-    } else if (m.act === 'mailbox-create') {
-      url = 'https://kr-api.spooncast.net/play/mailbox/'
-      body = { live_id: liveId, title: String(m.title || '').slice(0, 40) }
-    } else if (m.act === 'poll-end' || m.act === 'mailbox-end') {
-      method = 'PUT'
-      url = `https://kr-api.spooncast.net/play/${m.act === 'poll-end' ? 'poll' : 'mailbox'}/${encodeURIComponent(m.id)}/`
-      body = { live_id: liveId }
-    } else if (m.act === 'mailbox-show') {
-      // ✉️ 사연을 시청자에게 공개 — PUT /play/mailbox/{번호}/current/ (보내는 값 모양은 아래에서 차례로 시도)
-      method = 'PUT'
-      url = `https://kr-api.spooncast.net/play/mailbox/${encodeURIComponent(m.id)}/current/`
-      body = { live_id: liveId, message_id: m.msgId }
-    } else if (m.act === 'mailbox-remove') {
-      // 🗑️ 사연 하나 삭제 — DELETE /play/mailbox/{번호}/messages/{사연번호}/ (안 되면 아래에서 다른 주소로)
-      method = 'DELETE'
-      url = `https://kr-api.spooncast.net/play/mailbox/${encodeURIComponent(m.id)}/messages/${encodeURIComponent(m.msgId)}/`
-      body = { live_id: liveId }
-    } else return
-    const send = async (b) => {
-      const ac = new AbortController(); const to = setTimeout(() => ac.abort(), 8000)
-      const res = await session.fromPartition(SPOON_PARTITION).fetch(url, { method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok, Accept: 'application/json', Origin: 'https://www.spooncast.net', Referer: 'https://www.spooncast.net/' }, body: JSON.stringify(b), signal: ac.signal })
-      clearTimeout(to)
-      const t = (await res.text()).slice(0, 3000)
-      // 기록 (다운로드 › 에디냥_스푼놀이_기록.json)
-      try {
-        const f = path.join(app.getPath('downloads'), '에디냥_스푼놀이_기록.json')
-        let log = []; try { log = JSON.parse(fs.readFileSync(f, 'utf-8')) } catch (_) {}
-        log.push({ at: new Date().toISOString(), from: 'edinyang', method, url, body: JSON.stringify(b), status: res.status, response: t })
-        fs.writeFileSync(f, JSON.stringify(log.slice(-200), null, 1), 'utf-8')
-      } catch (_) {}
-      return { r: res, text: t }
-    }
-    let { r, text } = await send(body)
-    // 📊 투표 만들기는 선택지 모양을 아직 몰라서 — 거절(400)되면 다른 모양으로 차례대로 다시 (받아주는 모양을 찾으면 그걸로)
-    if (m.act === 'poll-create' && r.status === 400) {
-      const names = body.items.map((x) => x.name)
-      const tries = [
-        { live_id: liveId, title: body.title, items: names },
-        { live_id: liveId, title: body.title, items: names.map((name) => ({ name })) },
-        { live_id: liveId, title: body.title, item_list: names },
-        { live_id: liveId, title: body.title, items: names.map((name, i) => ({ order: i + 1, name })) },
-        { live_id: liveId, title: body.title, options: names },
-      ]
-      for (const b of tries) { ({ r, text } = await send(b)); body = b; if (r.status !== 400) break }
-    }
-    if (m.act === 'mailbox-show' && !r.ok && r.status >= 400 && r.status < 500) {
-      const tries = [
-        { live_id: liveId, mailbox_message_id: m.msgId },
-        { live_id: liveId, id: m.msgId },
-        { live_id: liveId, message: m.msgId },
-        { message_id: m.msgId },
-      ]
-      for (const b of tries) { ({ r, text } = await send(b)); body = b; if (r.ok) break }
-    }
-    if (m.act === 'mailbox-remove' && !r.ok && r.status >= 400 && r.status < 500) {
-      const mb = encodeURIComponent(m.id), mid = encodeURIComponent(m.msgId)
-      const tries = [
-        ['DELETE', `https://kr-api.spooncast.net/play/mailbox/messages/${mid}/`, { live_id: liveId }],
-        ['PUT', `https://kr-api.spooncast.net/play/mailbox/${mb}/messages/${mid}/`, { live_id: liveId, status: 'DELETED' }],
-        ['POST', `https://kr-api.spooncast.net/play/mailbox/${mb}/messages/${mid}/remove/`, { live_id: liveId }],
-      ]
-      for (const [mt, u, b] of tries) { method = mt; url = u; ({ r, text } = await send(b)); body = b; if (r.ok) break }
-    }
-    const label = { 'poll-create': '투표를 시작했어요', 'mailbox-create': '편지함을 열었어요', 'poll-end': '투표를 끝냈어요', 'mailbox-end': '편지함을 닫았어요', 'mailbox-show': '사연을 시청자에게 공개했어요', 'mailbox-remove': '사연을 삭제했어요' }[m.act]
-    done(r.ok ? { ok: true, msg: label } : { error: `스푼이 거절했어요 (${r.status}) — 아래 내용을 캡처해서 보내주세요`, body: `${method} ${url.replace('https://kr-api.spooncast.net', '')}\n보낸 값: ${JSON.stringify(body)}\n받은 값: ${text}` })
-  } catch (err) { done({ error: err.message || String(err) }) }
-})
-
-// 📊 스푼 투표 — 투표 번호는 LivePlayPoll 이벤트(에디냥 봇 → /status), 선택지·득표는 GET /play/poll/{번호}/ (방송 창 DJ 로그인)
 ipcMain.on('bcast:poll', async (e) => {
   if (!alive(bcastWin) || e.sender !== bcastWin.webContents) return
   try {
-    const st = await ediApi('/status')
-    if (!st || !st.isConnected) return toSpoon('__ediPoll', { error: '에디냥 봇이 방에 들어와 있어야 투표를 볼 수 있어요' })
-    const pl = st.poll
-    if (!pl || !pl.id) return toSpoon('__ediPoll', { poll: null })
-    let detail = null, err = ''
     const tok = await spoonToken()
-    if (tok) {
-      try {
-        const ac = new AbortController(); const to = setTimeout(() => ac.abort(), 6000)
-        const r = await session.fromPartition(SPOON_PARTITION).fetch(`https://kr-api.spooncast.net/play/poll/${encodeURIComponent(pl.id)}/`, { headers: { Authorization: 'Bearer ' + tok, Accept: 'application/json', Origin: 'https://www.spooncast.net', Referer: 'https://www.spooncast.net/' }, signal: ac.signal })
-        clearTimeout(to)
-        if (r.ok) { const j = await r.json(); detail = Array.isArray(j.results) ? j.results[0] : j } else err = `스푼 응답 ${r.status}`
-      } catch (x) { err = x.message || String(x) }
-    }
-    toSpoon('__ediPoll', { poll: pl, detail, error: detail ? '' : err })
+    if (!tok) return toSpoon('__ediPoll', { error: '방송 창에 스푼 로그인이 안 돼 있어요' })
+    const live = await playLive(tok)
+    if (!live) return toSpoon('__ediPoll', { error: '지금 방송 중이 아니에요 — 방송을 켠 계정으로 방송 창에 로그인해 주세요' })
+    const now = await playNow(tok, live)
+    if (now.type !== 'poll' || !now.id) return toSpoon('__ediPoll', { poll: null })
+    let detail = null, error = ''
+    try {
+      const p = spFirst(await spGetJ(tok, `/play/poll/${now.id}/`))
+      detail = { ...p, items: (p.items || p.poll_options || p.options || []).map(withCount) }
+    } catch (err) { error = err.message || String(err) }
+    toSpoon('__ediPoll', { poll: { id: now.id, title: (detail && detail.title) || '', total: (detail && detail.poll_count) || 0 }, detail, error })
   } catch (err) { toSpoon('__ediPoll', { error: err.message || String(err) }) }
+})
+
+// 📦 투표 시작/종료 · 편지함 열기/닫기 · 사연 공개/삭제
+let playPref = { poll: -1, mailbox: -1, remove: -1 } // 스푼이 받아준 모양을 기억해서 다음엔 그걸 먼저
+ipcMain.on('bcast:play-act', async (e, m) => {
+  if (!alive(bcastWin) || e.sender !== bcastWin.webContents || !m) return
+  const done = (r) => toSpoon('__ediPlayCreated', r)
+  const why = (r) => { let x = ''; try { const j = JSON.parse(r.t); x = j.detail || j.message || '' } catch (_) {} return `스푼이 거절했어요 (${r.s}${x ? ' · ' + x : ''})` }
+  try {
+    const tok = await spoonToken(); if (!tok) return done({ error: '방송 창에 스푼 로그인이 안 돼 있어요' })
+    const id = Number(m.id) || m.id, msgId = Number(m.msgId) || m.msgId
+    const one = async (method, url, body, okMsg) => {
+      const r = await spRaw(tok, method, url, body); playLog(method, url, body, r.s, r.t)
+      return r.s >= 200 && r.s < 300 ? { ok: true, msg: okMsg } : { error: why(r), body: `${method} ${url}\n보낸 값: ${JSON.stringify(body)}\n받은 값: ${r.t.slice(0, 500)}` }
+    }
+    if (m.act === 'poll-end') return done(await one('PUT', `/play/poll/${id}/`, { command: 'END' }, '투표를 끝냈어요'))
+    if (m.act === 'mailbox-end') return done(await one('PUT', `/play/mailbox/${id}/`, { command: 'END' }, '편지함을 닫았어요'))
+    if (m.act === 'mailbox-show') {
+      if (!msgId) return done({ error: '사연을 골라주세요' })
+      return done(await one('PUT', `/play/mailbox/${id}/current/`, { message_id: msgId, is_publish: true }, '사연을 시청자에게 공개했어요'))
+    }
+    if (m.act === 'mailbox-remove') {
+      if (!msgId) return done({ error: '사연을 골라주세요' })
+      const M = msgId
+      const tries = [[`/play/mailbox/${id}/remove/`, { message_id: M }], [`/play/mailbox/${id}/remove/`, { message_ids: [M] }], [`/play/mailbox/${id}/remove/`, { ids: [M] }], [`/play/mailbox/${id}/remove/`, { id: M }]]
+      const order = tries.map((_, i) => i); if (playPref.remove >= 0) { order.splice(order.indexOf(playPref.remove), 1); order.unshift(playPref.remove) }
+      const log = []
+      for (const i of order) {
+        const [u, b] = tries[i]
+        const r = await spRaw(tok, 'POST', u, b); playLog('POST', u, b, r.s, r.t)
+        log.push(`POST ${u} ${JSON.stringify(b)} → ${r.s} ${r.t.slice(0, 160)}`)
+        if (r.s >= 200 && r.s < 300) {
+          let gone = false
+          try { const all = []; let url = `/play/mailbox/${id}/messages/`; for (let n = 0; url && n < 20; n++) { const j = await spGetJ(tok, url); all.push(...(j.results || [])); url = j.next || '' } gone = !all.some((l) => Number(l.id) === Number(M)) } catch (_) {}
+          if (gone) { playPref.remove = i; return done({ ok: true, msg: '사연을 삭제했어요' }) }
+          return done({ error: '스푼이 받았는데 사연이 그대로예요', body: log.join('\n') })
+        }
+      }
+      return done({ error: '사연을 못 지웠어요', body: log.join('\n') })
+    }
+    if (m.act === 'poll-create' || m.act === 'mailbox-create') {
+      const T = m.act === 'poll-create' ? 'poll' : 'mailbox'
+      const title = String(m.title || '').trim().slice(0, 50)
+      const items = (Array.isArray(m.items) ? m.items : []).map((x) => String(x || '').trim().slice(0, 30)).filter(Boolean).slice(0, 5)
+      if (!title) return done({ error: T === 'poll' ? '투표 제목을 적어주세요' : '편지함 제목을 적어주세요' })
+      if (T === 'poll' && items.length < 2) return done({ error: '선택지를 2개 이상 적어주세요' })
+      const live = await playLive(tok, true)
+      if (!live) return done({ error: '지금 방송 중이 아니에요 — 방송을 켠 계정으로 방송 창에 로그인해 주세요' })
+      const st0 = await playStatus(tok, live)
+      if (st0 && st0.in_progress) return done({ error: (st0.play_content || {}).play_type === 'poll' ? '지금 투표가 진행 중이에요 — 먼저 종료해 주세요' : '지금 편지함이 열려 있어요 — 먼저 닫아 주세요' })
+      const L = Number(live)
+      const tries = T === 'mailbox'
+        ? [{ live_id: L, title }, { live_id: String(L), title }, { live: L, title }, { live_id: L, mailbox_title: title }]
+        : (() => {
+            const fmts = [(n, i) => ({ order: i + 1, name: n }), (n) => n, (n, i) => ({ item_order: i + 1, name: n }), (n) => ({ name: n })]
+            const list = []
+            for (const tk of ['title', 'poll_title']) for (const k of ['options', 'poll_options', 'items', 'poll_items', 'choices']) for (const f of fmts) list.push({ live_id: L, [tk]: title, [k]: items.map(f) })
+            for (const k of ['options', 'items', 'poll_options']) { const u = new URLSearchParams({ live_id: String(L), title }); items.forEach((n) => u.append(k, n)); list.push(u) }
+            return list
+          })()
+      const order = tries.map((_, i) => i); const pf = playPref[T]
+      if (pf >= 0 && pf < tries.length) { order.splice(order.indexOf(pf), 1); order.unshift(pf) }
+      const log = []
+      for (const i of order) {
+        const b = tries[i]
+        const r = await spRaw(tok, 'POST', `/play/${T}/`, b); playLog('POST', `/play/${T}/`, b, r.s, r.t)
+        log.push(`POST /play/${T}/ ${b instanceof URLSearchParams ? '(폼) ' + b.toString() : JSON.stringify(b)} → ${r.s} ${r.t.slice(0, 160)}`)
+        if (r.s >= 200 && r.s < 300) {
+          const st = await playStatus(tok, live)
+          if (st && st.in_progress && (st.play_content || {}).play_type === T) { playPref[T] = i; return done({ ok: true, msg: T === 'poll' ? '투표를 시작했어요' : '편지함을 열었어요' }) }
+          break // 받아줬는데 안 열렸으면 더 보내지 않아요
+        }
+      }
+      return done({ error: T === 'poll' ? '투표를 못 열었어요 — 아래 내용을 캡처해서 보내주세요' : '편지함을 못 열었어요 — 아래 내용을 캡처해서 보내주세요', body: log.slice(-6).join('\n') })
+    }
+  } catch (err) { done({ error: err.message || String(err) }) }
 })
 
 ipcMain.on('bcast:capture', async (e, r) => {
