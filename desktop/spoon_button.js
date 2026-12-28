@@ -186,6 +186,9 @@
       '#__ediMenuBar .cap{width:auto;height:36px;padding:0 16px;gap:6px;font-size:15px;font-weight:800;background:linear-gradient(135deg,#7c3aed,#ec4899);color:#fff;border:none;box-shadow:0 4px 14px rgba(124,58,237,.35)}',
       '#__ediMenuBar .cap b{font-size:20px;line-height:1}',
       '#__ediMenuBar .cap:hover{filter:brightness(1.08)}',
+      '#__ediMenuBar .lock{height:30px;padding:0 11px;background:#fff;color:#475569;border:1px solid #cbd5e1}',
+      '#__ediMenuBar .lock:hover{background:#f1f5f9}',
+      '#__ediMenuBar .lock.on{background:linear-gradient(135deg,#0ea5e9,#2563eb);color:#fff;border-color:transparent;box-shadow:0 3px 10px rgba(37,99,235,.3)}',
       '#__ediMenuPick{position:fixed;z-index:2147483647;width:280px;max-height:65vh;display:flex;flex-direction:column;background:#fff;color:#222;border:1px solid #e5e7eb;border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.25);font:500 13px/1.3 "Segoe UI",sans-serif;overflow:hidden}',
       '#__ediMenuPick .hd{padding:11px 12px 4px;font-weight:800}',
       '#__ediMenuPick .sub{padding:0 12px 6px;font-size:11.5px;color:#888}',
@@ -210,10 +213,15 @@
     // 📸 캡처 — 가운데 방송 화면 칸(선물 애니메이션 포함)을 사진으로 저장 + 복사
     const cap = document.createElement('button'); cap.className = 'add cap'; cap.innerHTML = '<b>📸</b>캡처'; cap.title = '방송 화면 캡처 (사진 › 에디냥 캡처 폴더에 저장 · 복사)'
     cap.addEventListener('click', (e) => { e.stopPropagation(); captureNow() })
-    bar.appendChild(lst); bar.appendChild(cap); bar.appendChild(add)
+    // 📌 창 크기 고정 — 켜두면 내렸다 올리거나 다른 모니터로 옮겨도, 프로그램을 다시 켜도 지금 크기 그대로 (에디냥 창 위쪽 버튼과 같은 설정)
+    const lock = document.createElement('button'); lock.className = 'lock'
+    lock.addEventListener('click', (e) => { e.stopPropagation(); if (ipc) ipc.send('win:lock-toggle') })
+    bar.appendChild(lst); bar.appendChild(lock); bar.appendChild(cap); bar.appendChild(add)
     bar.addEventListener('mousedown', (e) => e.stopPropagation()) // ＋ 를 다시 누르면 닫히게 (바깥 클릭 닫기와 겹치지 않게)
     document.body.appendChild(bar)
     renderBar()
+    paintLock()
+    if (ipc) ipc.send('win:lock-ask')
     return bar
   }
   function renderBar() {
@@ -228,6 +236,14 @@
       lst.appendChild(b)
     })
   }
+  let winLocked = false
+  function paintLock() {
+    const b = document.querySelector('#__ediMenuBar .lock'); if (!b) return
+    b.classList.toggle('on', winLocked)
+    b.textContent = winLocked ? '📌 창 고정됨' : '📌 창 고정'
+    b.title = winLocked ? '창 크기 고정 중 — 내렸다 올려도, 다른 모니터로 옮겨도 이 크기 그대로예요 (누르면 풀기)' : '누르면 지금 창 크기·위치를 고정해요 (더블 모니터 · 다시 켜도 기억)'
+  }
+  window.__ediWinLock = (on) => { winLocked = !!on; paintLock() }
   // ＋ 메뉴 고르기 창
   function closePicker() { const pk = document.getElementById('__ediMenuPick'); if (pk) pk.remove() }
   function togglePicker() {

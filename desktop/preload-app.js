@@ -6,6 +6,9 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron')
 contextBridge.exposeInMainWorld('bcast', {
   isEdiNyangDesktop: true,
   version: () => ipcRenderer.invoke('app:version'),
+  winLockGet: () => ipcRenderer.invoke('win:lock-get'), // 📌 창 크기 고정
+  winLockSet: (on) => ipcRenderer.invoke('win:lock-set', !!on),
+  onWinLock: (cb) => ipcRenderer.on('win:lock', (_e, on) => cb(!!on)),
   appToken: () => ipcRenderer.invoke('app:token'), // 방송하기 팝업 창 전용 (에디냥 창의 로그인 정보)
   call: (fn, arg) => ipcRenderer.invoke('bcast:call', fn, arg),
   fileUrl: (p) => ipcRenderer.invoke('bcast:file-url', p),

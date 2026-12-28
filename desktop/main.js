@@ -46,6 +46,108 @@ function sendToApp(channel, data) {
 }
 
 // ─────────────────────────────────────────────
+// 📌 창 크기 고정 — 켜두면 모든 창(에디냥·방송 창·방송하기·메뉴 팝업)이 지금 크기·위치를 기억해요
+//   · 내렸다 올려도, 다른 모니터로 옮겨도(더블 모니터) 키워둔 크기 그대로 · 최대화해 둔 창은 최대화 그대로
+//   · 프로그램을 껐다 켜도 기억 (사용자 폴더 › edinyang-winlock.json)
+//   · 고정 중에 창 가장자리를 끌어서 크기를 바꾸면 고정한 크기로 돌아가요 (바꾸려면 고정을 끄고 바꾼 뒤 다시 켜기)
+// ─────────────────────────────────────────────
+const winLockFile = () => path.join(app.getPath('userData'), 'edinyang-winlock.json')
+let winLock = { on: false, wins: {} }
+try { const j = JSON.parse(fs.readFileSync(winLockFile(), 'utf8')); if (j && typeof j === 'object') winLock = { on: !!j.on, wins: (j.wins && typeof j.wins === 'object') ? j.wins : {} } } catch (_) {}
+let winLockSaveT = null
+function winLockSave() {
+  clearTimeout(winLockSaveT)
+  winLockSaveT = setTimeout(() => { try { fs.writeFileSync(winLockFile(), JSON.stringify(winLock)) } catch (_) {} }, 400)
+}
+const lockedWins = new Map() // key -> BrowserWindow
+function winOnScreen(b) {
+  try {
+    const { screen } = require('electron')
+    return !!b && b.width >= 200 && b.height >= 150 && screen.getAllDisplays().some((d) => { const a = d.workArea; return b.x < a.x + a.width - 80 && b.x + b.width > a.x + 80 && b.y >= a.y - 20 && b.y < a.y + a.height - 80 })
+  } catch (_) { return false }
+}
+// 새 창을 만들 때: 고정이 켜져 있고 기억한 자리가 화면 안이면 그 크기·위치로
+function lockedBounds(key, fallback) {
+  const s = winLock.on && winLock.wins[key]
+  if (s && winOnScreen(s)) return { x: s.x, y: s.y, width: s.width, height: s.height }
+  return fallback
+}
+function winSnap(key, w) {
+  if (!alive(w) || w.isMinimized() || w.isFullScreen()) return
+  const n = w.getNormalBounds()
+  winLock.wins[key] = { x: n.x, y: n.y, width: n.width, height: n.height, max: w.isMaximized() }
+  winLockSave()
+}
+function winApply(key, w) {
+  const s = winLock.wins[key]
+  if (!winLock.on || !s || !alive(w) || w.isMinimized() || w.isFullScreen()) return
+  if (s.max) { if (!w.isMaximized()) w.maximize(); return }
+  if (w.isMaximized()) w.unmaximize()
+  const b = w.getBounds()
+  const pos = winOnScreen({ ...s }) ? { x: s.x, y: s.y } : { x: b.x, y: b.y }
+  if (b.width !== s.width || b.height !== s.height || b.x !== pos.x || b.y !== pos.y) w.setBounds({ x: pos.x, y: pos.y, width: s.width, height: s.height })
+}
+function trackWin(key, w) {
+  if (!alive(w)) return
+  lockedWins.set(key, w)
+  let applying = false
+  const apply = () => { if (applying) return; applying = true; try { winApply(key, w) } finally { setTimeout(() => { applying = false }, 300) } }
+  if (winLock.on) {
+    if (winLock.wins[key] && winLock.wins[key].max) w.once('ready-to-show', () => apply())
+    setTimeout(() => { if (winLock.wins[key]) apply(); else winSnap(key, w) }, 50)
+  }
+  // 내렸다 올렸을 때 · 최대화 풀었을 때 → 고정한 크기로
+  w.on('restore', () => { if (winLock.on) setTimeout(apply, 60) })
+  // 작업표시줄에서 다시 눌러 앞으로 올 때도 한 번 더 맞춘다 (restore 신호가 안 오는 경우 대비)
+  const recheck = () => {
+    if (!winLock.on || applying || w.isMinimized() || w.isFullScreen()) return
+    const s = winLock.wins[key]; if (!s) return
+    const b = w.getBounds()
+    if (s.max ? !w.isMaximized() : (w.isMaximized() || b.width !== s.width || b.height !== s.height)) apply()
+  }
+  w.on('show', () => setTimeout(recheck, 60))
+  w.on('focus', () => setTimeout(recheck, 60))
+  w.on('unmaximize', () => { if (!winLock.on || applying) return; const s = winLock.wins[key]; if (s) { s.max = false; winLockSave() } setTimeout(apply, 60) })
+  w.on('maximize', () => { if (!winLock.on || applying) return; const s = winLock.wins[key]; if (s) { s.max = true; winLockSave() } })
+  // 옮기면 위치만 새로 기억하고 크기는 고정 (다른 모니터로 옮기다 크기가 바뀌어도 되돌림)
+  w.on('moved', () => {
+    if (!winLock.on || applying || w.isMinimized() || w.isMaximized() || w.isFullScreen()) return
+    const s = winLock.wins[key]; if (!s) return winSnap(key, w)
+    const b = w.getBounds()
+    s.x = b.x; s.y = b.y; winLockSave()
+    if (b.width !== s.width || b.height !== s.height) apply()
+  })
+  w.on('resized', () => {
+    if (!winLock.on || applying || w.isMinimized() || w.isMaximized() || w.isFullScreen()) return
+    const s = winLock.wins[key]; if (!s) return winSnap(key, w)
+    const b = w.getBounds()
+    if (b.width !== s.width || b.height !== s.height) apply()
+  })
+  w.on('closed', () => { if (lockedWins.get(key) === w) lockedWins.delete(key) })
+}
+function winLockBroadcast() {
+  sendToApp('win:lock', winLock.on)
+  if (alive(bcastWin)) bcastWin.webContents.executeJavaScript(`window.__ediWinLock && window.__ediWinLock(${winLock.on ? 'true' : 'false'})`, true).catch(() => {})
+}
+function setWinLock(on) {
+  winLock.on = !!on
+  if (winLock.on) for (const [k, w] of lockedWins) winSnap(k, w) // 켜는 순간의 크기·위치를 기억
+  winLockSave()
+  winLockBroadcast()
+  return winLock.on
+}
+ipcMain.handle('win:lock-get', () => winLock.on)
+ipcMain.handle('win:lock-set', (_e, on) => setWinLock(on))
+ipcMain.on('win:lock-toggle', () => setWinLock(!winLock.on)) // 방송 창 위쪽 버튼 (preload-spoon 은 send 만)
+ipcMain.on('win:lock-ask', () => winLockBroadcast())
+app.whenReady().then(() => {
+  const { screen } = require('electron')
+  // 모니터를 빼거나 해상도·배율이 바뀌면 고정한 크기로 다시 맞춘다 (화면 밖이면 원래 자리에 두고 크기만)
+  const re = () => { if (winLock.on) setTimeout(() => { for (const [k, w] of lockedWins) { try { winApply(k, w) } catch (_) {} } }, 400) }
+  screen.on('display-removed', re); screen.on('display-added', re); screen.on('display-metrics-changed', re)
+})
+
+// ─────────────────────────────────────────────
 // 🎵 음악·효과음 파일 → 방송 창이 재생할 수 있는 주소로 (사용자가 고른 파일만, 127.0.0.1 에서만)
 // ─────────────────────────────────────────────
 const bcastFiles = new Map() // id -> 절대경로
@@ -201,6 +303,7 @@ function openBroadcastWin() {
     const width = Math.min(1360, wa.width), height = wa.height
     bnd = { width, height, x: wa.x + Math.max(0, Math.round((wa.width - width) / 2)), y: wa.y }
   }
+  bnd = lockedBounds('bcast', bnd) // 📌 창 크기 고정이 켜져 있으면 고정한 크기·위치로
   bcastWin = new BrowserWindow({
     width: bnd.width, height: bnd.height, x: bnd.x, y: bnd.y,
     title: '📻 에디냥 방송 창',
@@ -215,6 +318,7 @@ function openBroadcastWin() {
     },
   })
   bcastWin.setMenuBarVisibility(false)
+  trackWin('bcast', bcastWin)
   hookEngine(bcastWin)
   setupLoopback(bcastWin.webContents.session)
   try { recordPlayRequests(bcastWin) } catch (_) {}
@@ -324,13 +428,15 @@ function openPanelWin() {
   const width = Math.min(680, wa.width), height = Math.min(860, wa.height)
   // 방송 창 오른쪽 옆에 붙여서 띄우고, 자리가 없으면 화면 오른쪽 끝
   const x = Math.min(b.x + b.width + 8, Math.max(0, wa.width - width)), y = Math.max(0, b.y)
+  const pb = lockedBounds('panel', { width, height, x, y }) // 📌 창 크기 고정
   panelWin = new BrowserWindow({
-    width, height, x, y, title: '🎙️ 에디냥 방송하기',
+    width: pb.width, height: pb.height, x: pb.x, y: pb.y, title: '🎙️ 에디냥 방송하기',
     parent: alive(bcastWin) ? bcastWin : undefined, // 방송 창보다 항상 위에
     icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload-app.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
   })
   panelWin.setMenuBarVisibility(false)
+  trackWin('panel', panelWin)
   panelWin.loadURL(SERVER + '/bcpanel')
   panelWin.on('page-title-updated', (e) => { e.preventDefault() })
   panelWin.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' } })
@@ -669,10 +775,13 @@ ipcMain.on('bcast:open-menu', async (e, m) => {
   const b = alive(bcastWin) ? bcastWin.getBounds() : { x: wa.x + 40, y: wa.y, width: 520 }
   const width = Math.min(760, wa.width), height = Math.min(860, wa.height)
   const n = menuWins.size
-  const w = new BrowserWindow({
+  const mb = lockedBounds('menu:' + panel, { // 📌 창 크기 고정 — 메뉴마다 따로 기억
     width, height,
     x: Math.round(Math.max(wa.x, Math.min(wa.x + wa.width - width, b.x + 140 + n * 28))),
     y: Math.round(Math.max(wa.y, Math.min(wa.y + wa.height - height, b.y + 70 + n * 28))),
+  })
+  const w = new BrowserWindow({
+    width: mb.width, height: mb.height, x: mb.x, y: mb.y,
     title: `🐱 ${label}`,
     icon: path.join(__dirname, 'build', 'icon.png'),
     autoHideMenuBar: true,
@@ -683,6 +792,7 @@ ipcMain.on('bcast:open-menu', async (e, m) => {
     },
   })
   menuWins.set(panel, w)
+  trackWin('menu:' + panel, w)
   w.on('page-title-updated', (ev) => { ev.preventDefault() })
   w.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' } })
   w.on('closed', () => { if (menuWins.get(panel) === w) menuWins.delete(panel) })
@@ -925,8 +1035,9 @@ ipcMain.handle('bcast:hotkeys', (_e, mode) => {
 const isServerUrl = (url) => { try { return new URL(url).origin === new URL(SERVER).origin } catch (_) { return false } }
 
 function createAppWin() {
+  const ab = lockedBounds('app', { width: 1320, height: 880 }) // 📌 창 크기 고정이 켜져 있으면 고정한 크기·위치로
   appWin = new BrowserWindow({
-    width: 1320, height: 880, minWidth: 900, minHeight: 600,
+    ...ab, minWidth: 900, minHeight: 600,
     title: '에디냥 PC',
     icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: {
@@ -937,6 +1048,7 @@ function createAppWin() {
     },
   })
   appWin.setMenuBarVisibility(false)
+  trackWin('app', appWin)
   appWin.loadURL(SERVER)
   // 에디냥 안의 팝업(선물 캡처 등)은 앱 안에서, 다른 사이트 링크는 기본 브라우저로
   appWin.webContents.setWindowOpenHandler(({ url }) => {
