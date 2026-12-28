@@ -22533,15 +22533,32 @@ app.get('/usernotes/data', auth.requireAuth, async (req, res) => {
   const notes = getUserNotesData(djId, settings)
   let live = []
   const room = getRoom(djId)
-  if (room.isConnected && room.autoJoinedFor) {
+  const liveId = room.autoJoinedFor || room.liveId || ''
+  let why = ''
+  if (room.isConnected && liveId) {
     try {
-      const accessToken = tokenManager.getAccessToken(tokenDjIdFor(djId))
-      live = await fetchLiveMembers(room.autoJoinedFor, accessToken, 5)
+      // 1) 공용 봇 계정으로 명단 받기
+      live = await fetchLiveMembers(liveId, tokenManager.getAccessToken(tokenDjIdFor(djId)), 5)
+      // 2) 비어 있으면(플랜·팬 방송이라 봇 계정이 명단을 못 받는 경우 등) DJ 본인 스푼 로그인으로 다시 받기
+      if (!live.length && tokenDjIdFor(djId) !== djId && tokenManager.hasCookies(djId)) {
+        live = await fetchLiveMembers(liveId, tokenManager.getAccessToken(djId), 5)
+        if (live.length) why = 'DJ 계정으로 받음'
+      }
+      // 3) 그래도 비면 입장·퇴장 감지가 들고 있는 지금 방 사람 목록으로 보여주기
+      if (!live.length && room._lastLiveMembers && room._lastLiveMembers.size) {
+        live = [...room._lastLiveMembers.values()].map(u => ({ id: u.id != null ? u.id : null, tag: u.tag || null, nickname: u.nickname || u.tag || '', imgUrl: u.imgUrl || '' })).filter(u => u.tag || u.nickname)
+        if (live.length) why = '입장 감지 목록 사용'
+      }
+      if (room._selfGeneratorIds) live = live.filter(u => !(u.id != null && room._selfGeneratorIds.has(Number(u.id))))
       // 실시간 접속자 API가 프로필 사진을 안 줄 수 있어서, 이미 채팅/좋아요/선물에서
       // 실제로 확인된 프로필 사진(캐시)이 있으면 그걸 우선 사용한다 — 훨씬 더 잘 맞음.
       live = live.map(m => ({ ...m, imgUrl: getCachedProfileUrl(room, m.tag, m.nickname) || m.imgUrl || '' }))
-    } catch (e) { live = [] }
+      if (!live.length) why = `명단이 비어 있음 (DJ 스푼 로그인 ${tokenManager.hasCookies(djId) ? '있음' : '없음'})`
+    } catch (e) { live = []; why = '오류: ' + e.message }
+  } else {
+    why = `방송 연결 안 됨 (isConnected=${!!room.isConnected}, liveId=${liveId || '없음'})`
   }
+  if (why && Date.now() - (room._notesLiveLogAt || 0) > 60000) { room._notesLiveLogAt = Date.now(); console.log(`[${djId}] 📝 메모장 실시간 접속자 ${live.length}명 — ${why}`) }
   res.json({ success: true, notes, live })
 })
 app.post('/usernotes/save', auth.requireAuth, (req, res) => {
