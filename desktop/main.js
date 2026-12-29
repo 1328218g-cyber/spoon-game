@@ -812,7 +812,25 @@ const bgDir = () => path.join(app.getPath('userData'), 'edinyang-bg')
 const bgListFile = () => path.join(bgDir(), 'list.json')
 function bgLoad() { try { const a = JSON.parse(fs.readFileSync(bgListFile(), 'utf8')); return Array.isArray(a) ? a : [] } catch (_) { return [] } }
 function bgSave(a) { try { fs.mkdirSync(bgDir(), { recursive: true }); fs.writeFileSync(bgListFile(), JSON.stringify(a)) } catch (_) {} }
-function bgView() { return bgLoad().map((b) => ({ id: b.id, name: b.name, thumb: b.thumb, cur: !!b.cur })) }
+function bgView() { return bgLoad().filter((b) => b.kind !== 'shot').map((b) => ({ id: b.id, name: b.name, thumb: b.thumb, cur: !!b.cur })) }
+// 📸 선물 스샷 — 캡처하면 자동으로 들어와요 (최대 10장 · 넘으면 오래된 것부터 이 목록에서만 빠져요 · 사진 폴더 파일은 그대로)
+function shotView() { return bgLoad().filter((b) => b.kind === 'shot').reverse().map((b) => ({ id: b.id, name: b.name, thumb: b.thumb, cur: !!b.cur })) }
+function shotAdd(img, name) {
+  try {
+    let im = img; const sz = im.getSize(); if (sz.width > 2000) im = im.resize({ width: 2000, quality: 'best' })
+    const list = bgLoad()
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
+    fs.mkdirSync(bgDir(), { recursive: true })
+    fs.writeFileSync(path.join(bgDir(), id + '.jpg'), im.toJPEG(90))
+    const thumb = 'data:image/jpeg;base64,' + im.resize({ width: 180, quality: 'good' }).toJPEG(80).toString('base64')
+    list.push({ id, name: name || '스샷', thumb, kind: 'shot' })
+    const shots = list.filter((b) => b.kind === 'shot')
+    const drop = new Set(shots.slice(0, Math.max(0, shots.length - 10)).map((b) => b.id))
+    for (const d of drop) { try { fs.unlinkSync(path.join(bgDir(), d + '.jpg')) } catch (_) {} }
+    bgSave(list.filter((b) => !drop.has(b.id)))
+    toSpoon('__ediBgList', { photos: bgView(), shots: shotView() })
+  } catch (_) {}
+}
 const keepLive = (lv) => { const b = {}; if (lv.title) b.title = lv.title; if (Array.isArray(lv.tags)) b.tags = lv.tags; if (Array.isArray(lv.categories)) b.categories = lv.categories; if (lv.welcome_message != null) b.welcome_message = lv.welcome_message; return b }
 async function liveMine(tok) {
   const live = await playLive(tok, true)
@@ -827,7 +845,7 @@ async function livePut(tok, live, lv, patch) {
 }
 ipcMain.on('bcast:live-info', async (e) => {
   if (!alive(bcastWin) || e.sender !== bcastWin.webContents) return
-  const out = { photos: bgView() }
+  const out = { photos: bgView(), shots: shotView() }
   try {
     const tok = await spoonToken(); if (!tok) return toSpoon('__ediLiveInfo', { ...out, error: '방송 창에 스푼 로그인이 안 돼 있어요' })
     const { lv } = await liveMine(tok)
@@ -853,31 +871,31 @@ ipcMain.on('bcast:bg-add', (e, m) => {
   if (!alive(bcastWin) || e.sender !== bcastWin.webContents || !m) return
   try {
     const mt = /^data:image\/[a-z+.-]+;base64,([A-Za-z0-9+/=]+)$/.exec(String(m.data || ''))
-    if (!mt) return toSpoon('__ediBgList', { photos: bgView(), error: '사진을 못 읽었어요' })
+    if (!mt) return toSpoon('__ediBgList', { photos: bgView(), shots: shotView(), error: '사진을 못 읽었어요' })
     let img = nativeImage.createFromBuffer(Buffer.from(mt[1], 'base64'))
-    if (img.isEmpty()) return toSpoon('__ediBgList', { photos: bgView(), error: '이 사진 형식은 못 써요 (jpg · png 로 해주세요)' })
+    if (img.isEmpty()) return toSpoon('__ediBgList', { photos: bgView(), shots: shotView(), error: '이 사진 형식은 못 써요 (jpg · png 로 해주세요)' })
     const sz = img.getSize(); if (sz.width > 2000) img = img.resize({ width: 2000, quality: 'best' })
     const list = bgLoad()
-    if (list.length >= 30) return toSpoon('__ediBgList', { photos: bgView(), error: '사진은 30장까지 보관돼요 — 안 쓰는 사진을 지워 주세요' })
+    if (list.filter((b) => b.kind !== 'shot').length >= 30) return toSpoon('__ediBgList', { photos: bgView(), shots: shotView(), error: '사진은 30장까지 보관돼요 — 안 쓰는 사진을 지워 주세요' })
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
     fs.mkdirSync(bgDir(), { recursive: true })
     fs.writeFileSync(path.join(bgDir(), id + '.jpg'), img.toJPEG(90))
     const thumb = 'data:image/jpeg;base64,' + img.resize({ width: 180, quality: 'good' }).toJPEG(80).toString('base64')
     list.push({ id, name: String(m.name || '사진').replace(/\.[a-z0-9]+$/i, '').slice(0, 30) || '사진', thumb })
     bgSave(list)
-    toSpoon('__ediBgList', { photos: bgView() })
-  } catch (err) { toSpoon('__ediBgList', { photos: bgView(), error: err.message || String(err) }) }
+    toSpoon('__ediBgList', { photos: bgView(), shots: shotView() })
+  } catch (err) { toSpoon('__ediBgList', { photos: bgView(), shots: shotView(), error: err.message || String(err) }) }
 })
 ipcMain.on('bcast:bg-del', (e, m) => {
   if (!alive(bcastWin) || e.sender !== bcastWin.webContents || !m) return
   const id = String(m.id || ''); if (!/^[a-z0-9]{4,30}$/.test(id)) return
   bgSave(bgLoad().filter((b) => b.id !== id))
   try { fs.unlinkSync(path.join(bgDir(), id + '.jpg')) } catch (_) {}
-  toSpoon('__ediBgList', { photos: bgView() })
+  toSpoon('__ediBgList', { photos: bgView(), shots: shotView() })
 })
 ipcMain.on('bcast:bg-apply', async (e, m) => {
   if (!alive(bcastWin) || e.sender !== bcastWin.webContents || !m) return
-  const done = (r) => toSpoon('__ediLiveDone', { ...r, key: 'bg', photos: bgView() })
+  const done = (r) => toSpoon('__ediLiveDone', { ...r, key: 'bg', photos: bgView(), shots: shotView() })
   try {
     const id = String(m.id || ''); const list = bgLoad(); const it = list.find((b) => b.id === id)
     if (!it) return done({ error: '없는 사진이에요' })
@@ -892,7 +910,7 @@ ipcMain.on('bcast:bg-apply', async (e, m) => {
     if (!put.ok) return done({ error: `사진 올리기 실패 (${put.status})` })
     await livePut(tok, live, lv, { img_key: up.key })
     list.forEach((b) => { b.cur = b.id === id }); bgSave(list)
-    done({ ok: true, msg: `방송 배경을 [${it.name}] (으)로 바꿨어요`, photos: bgView() })
+    done({ ok: true, msg: `방송 배경을 [${it.name}] (으)로 바꿨어요`, photos: bgView(), shots: shotView() })
   } catch (err) { done({ error: err.message || String(err) }) }
 })
 
@@ -904,12 +922,16 @@ ipcMain.on('bcast:capture', async (e, r) => {
     const z = wc.getZoomFactor() || 1
     const num = (v) => Math.max(0, Math.round((Number(v) || 0) * z))
     const rect = r && r.w > 20 && r.h > 20 ? { x: num(r.x), y: num(r.y), width: num(r.w), height: num(r.h) } : undefined
-    const img = await wc.capturePage(rect)
+    let img = await wc.capturePage(rect)
     if (img.isEmpty()) throw new Error('화면을 못 찍었어요')
+    // 📐 캡처 비율을 골랐으면 (⚙️ 설정 탭) 가로 1080 으로 맞춰서 저장 — 비율은 방송 창에서 잘라서 보내줘요
+    const outW = Math.floor(Number(r && r.outW) || 0)
+    if (outW >= 200 && outW <= 4000) { const sz = img.getSize(); if (sz.width && sz.width !== outW) img = img.resize({ width: outW, height: Math.round(sz.height * outW / sz.width), quality: 'best' }) }
     fs.mkdirSync(captureDir(), { recursive: true })
     const d = new Date(), p2 = (n) => String(n).padStart(2, '0')
     const file = path.join(captureDir(), `에디냥_${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}_${String(d.getMilliseconds()).padStart(3, '0')}.png`)
     fs.writeFileSync(file, img.toPNG())
+    { const d2 = new Date(); shotAdd(img, `스샷 ${d2.getMonth() + 1}/${d2.getDate()} ${p2(d2.getHours())}:${p2(d2.getMinutes())}`) }
     try { clipboard.writeImage(img) } catch (_) {}
     done({ ok: true, file: path.basename(file) })
   } catch (err) { done({ ok: false, error: (err && err.message) || String(err) }) }

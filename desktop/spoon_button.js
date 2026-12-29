@@ -435,16 +435,32 @@
     capBtnTimer = setTimeout(() => { const b = document.getElementById('__ediCapBtn'); if (b) b.remove() }, later || 0)
   }
 
+  // 📐 배경 비율 (⚙️ 설정 탭 › 방송 배경 아래에서 고름 · 이 PC 에 기억 · 공식 에디냥 통합팩과 같은 비율들)
+  //   9:16 엘디(기본) / 9:19.5 요즘 폰 … · 원본 = 지금 스푼 배경 사진 비율 그대로
+  //   📸 캡처는 방송 화면 가운데를 그 비율로 잘라서 가로 1080 으로 저장 (9:16 → 1080×1920 · 9:19.5 → 1080×2340)
+  const CAP_RATIOS = { '원본': null, '1:1': [1, 1], '3:4': [3, 4], '9:16': [9, 16], '2:3': [2, 3], '3:5': [3, 5], '4:5': [4, 5], '9:19.5': [9, 19.5] }
+  const capRatio = () => { let v = '9:16'; try { v = localStorage.getItem('edinyang_cap_ratio') || '9:16' } catch (_) {} return v in CAP_RATIOS ? v : '9:16' }
+  let bgWH = null, bgWHFor = '' // 원본: 스푼 배경 사진 가로·세로
+  function bgSizeOf(u) { if (!u || bgWHFor === u) return; bgWHFor = u; const im = new Image(); im.referrerPolicy = 'no-referrer'; im.onload = () => { if (bgWHFor !== u) return; bgWH = [im.naturalWidth, im.naturalHeight]; const el = document.getElementById('__sCapSz'); if (el) el.textContent = capSizeText() }; im.src = u }
+  const capWH = () => { const k = capRatio(); if (k !== '원본') return CAP_RATIOS[k]; return bgWH || [9, 16] }
+  function capArea() {
+    const a = giftArea(), R = capWH()
+    const want = R[0] / R[1]
+    let w = a.w, h = a.h
+    if (w / h > want) w = h * want; else h = w / want
+    return { x: a.x + (a.w - w) / 2, y: a.y + (a.h - h) / 2, w, h }
+  }
+  const capSizeText = () => { const R = capWH(); return `1080×${Math.round(1080 * R[1] / R[0])}` }
   // 📸 캡처 — main.js 가 방송 화면 칸만 찍어서 저장한다
   function captureNow() {
     if (!ipc) return
-    const a = giftArea()
-    ipc.send('bcast:capture', { x: Math.round(a.x), y: Math.round(a.y), w: Math.round(a.w), h: Math.round(a.h) })
+    const a = capArea()
+    ipc.send('bcast:capture', { x: Math.round(a.x), y: Math.round(a.y), w: Math.round(a.w), h: Math.round(a.h), outW: 1080 })
   }
   window.__ediCaptured = (r) => {
     try {
       // 찰칵 — 화면 칸이 하얗게 번쩍
-      const a = giftArea(), f = document.createElement('div')
+      const a = capArea(), f = document.createElement('div')
       f.style.cssText = `position:fixed;left:${a.x}px;top:${a.y}px;width:${a.w}px;height:${a.h}px;background:#fff;opacity:.7;z-index:2147483646;pointer-events:none;transition:opacity .35s ease`
       document.body.appendChild(f); requestAnimationFrame(() => { f.style.opacity = '0' }); setTimeout(() => f.remove(), 400)
       const t = document.createElement('div')
@@ -685,7 +701,7 @@
   const SKEY = { title: 'edinyang_saved_titles', welcome_message: 'edinyang_saved_notices' }
   const sLoad = (k) => { try { const a = JSON.parse(localStorage.getItem(SKEY[k]) || '[]'); return Array.isArray(a) ? a : [] } catch (_) { return [] } }
   const sSave = (k, a) => { try { localStorage.setItem(SKEY[k], JSON.stringify(a.slice(0, k === 'title' ? 30 : 20))) } catch (_) {} }
-  let setInfo = { photos: [] }, setBusy = ''
+  let setInfo = { photos: [], shots: [] }, setBusy = '', setBusyKey = 'bg'
   function closeSettings() { const b = document.getElementById('__ediSettings'); if (b) b.remove() }
   function placeSettings() {
     const box = document.getElementById('__ediSettings'); if (!box) return
@@ -718,6 +734,13 @@
         <div style="display:flex;gap:10px;align-items:center"><div style="width:74px;height:74px;border-radius:12px;background:#f1f5f9 center/cover no-repeat;${I.bg ? `background-image:url('${esc(I.bg)}');` : ''}flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:11px">${I.bg ? '' : '없음'}</div><div style="flex:1;min-width:0"><div style="font-size:12px;color:#64748b">지금 배경</div><label style="${setBtn('#db2777', '#fff')};display:inline-block;margin-top:6px">＋ 사진 넣기<input id="__sFile" type="file" accept="image/*" multiple style="display:none"></label></div></div>
         <div id="__sPhotos" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin-top:10px"></div>
         <div id="__sRes_bg" style="font-size:12px;margin-top:6px"></div>
+        ${secH('📐 배경 비율', '📸 캡처 그림')}
+        <div style="display:flex;flex-wrap:wrap;gap:6px">${Object.keys(CAP_RATIOS).map((k) => `<button data-ratio="${k}" title="${k === '원본' ? '지금 스푼 배경 사진 비율 그대로' : k === '9:16' ? '엘디 720×1280' : k === '9:19.5' ? '요즘 폰 화면' : ''}" style="${capRatio() === k ? setBtn('#111', '#fff') : setBtn('#fff', '#374151', '#d1d5db')}">${k}${k === '9:16' ? ' · 엘디' : ''}</button>`).join('')}</div>
+        <div style="color:#64748b;font-size:12px;margin-top:6px">📸 캡처 크기: <b id="__sCapSz">${esc(capSizeText())}</b>${capRatio() === '원본' ? ' · 지금 스푼 배경 사진 비율 그대로' : ''}</div>
+        ${secH(`📸 선물 스샷 <span style="color:#94a3b8;font-weight:600;font-size:12px">${(I.shots || []).length}/10</span>`, '누르면 바로 바뀌어요')}
+        <div id="__sShots" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px"></div>
+        <div style="color:#94a3b8;font-size:11.5px;margin-top:6px">최대 10장 · 넘으면 오래된 것부터 이 목록에서만 빠져요 (사진 › 에디냥 캡처 폴더 파일은 그대로)</div>
+        <div id="__sRes_shot" style="font-size:12px;margin-top:6px"></div>
         ${secH('✏️ 방제', '60자')}
         <input id="__sTitle" maxlength="60" value="${esc(I.title || '')}" placeholder="방송 제목" style="${inp}">
         <div style="display:flex;gap:6px;margin-top:8px"><button id="__sTitleGo" style="${setBtn('#db2777', '#fff')};flex:1">방제 바꾸기</button><button data-save="title" style="${setBtn('#fff', '#475569', '#d1d5db')}">☆ 저장</button></div>
@@ -732,6 +755,7 @@
     if (kept) { box.querySelector('#__sTitle').value = kept.t; box.querySelector('#__sNotice').value = kept.n }
     drawPhotos()
     box.querySelector('#__sRef').onclick = () => { setDraw(true); if (ipc) ipc.send('bcast:live-info', {}) }
+    box.querySelectorAll('[data-ratio]').forEach((b) => { b.onclick = () => { try { localStorage.setItem('edinyang_cap_ratio', b.dataset.ratio) } catch (_) {} setDraw(false, true) } })
     box.querySelector('#__sFile').onchange = (ev) => {
       const files = [...(ev.target.files || [])].slice(0, 10); ev.target.value = ''
       files.forEach((f) => { if (f.size > 15 * 1024 * 1024) return setRes('bg', { error: `${f.name} — 사진이 너무 커요` }); const rd = new FileReader(); rd.onload = () => { if (ipc) ipc.send('bcast:bg-add', { name: f.name, data: rd.result }) }; rd.readAsDataURL(f) })
@@ -743,10 +767,10 @@
     box.querySelectorAll('[data-pick]').forEach((c) => { c.onclick = (ev) => { if (ev.target.dataset.unsave) return; const k = c.dataset.pick, v = sLoad(k)[Number(c.dataset.i)]; if (v == null) return; const el = k === 'title' ? box.querySelector('#__sTitle') : box.querySelector('#__sNotice'); el.value = v; el.focus() } })
     box.querySelectorAll('[data-unsave]').forEach((x) => { x.onclick = (ev) => { ev.stopPropagation(); const k = x.dataset.unsave, a = sLoad(k); a.splice(Number(x.dataset.i), 1); sSave(k, a); setDraw(false, true) } })
   }
-  function drawPhotos() {
-    const w = document.getElementById('__sPhotos'); if (!w) return
-    const ps = setInfo.photos || []
-    w.innerHTML = ps.length ? ps.map((p) => `<div data-ph="${esc(p.id)}" title="${esc(p.name)} — 누르면 방송 배경으로" style="position:relative;cursor:pointer;border-radius:10px;overflow:hidden;border:2px solid ${p.cur ? '#db2777' : '#e5e7eb'};aspect-ratio:1/1;background:#f1f5f9 url('${esc(p.thumb)}') center/cover no-repeat">${setBusy === p.id ? '<div style="position:absolute;inset:0;background:rgba(255,255,255,.7);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800">바꾸는 중…</div>' : ''}${p.cur ? '<div style="position:absolute;left:4px;top:4px;padding:1px 6px;border-radius:6px;background:#db2777;color:#fff;font-size:10px;font-weight:800">적용</div>' : ''}<b data-phdel="${esc(p.id)}" title="지우기" style="position:absolute;right:3px;top:3px;width:20px;height:20px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-size:12px;line-height:20px;text-align:center">×</b><div style="position:absolute;left:0;right:0;bottom:0;padding:2px 5px;background:linear-gradient(transparent,rgba(0,0,0,.6));color:#fff;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.name)}</div></div>`).join('') : '<div style="grid-column:1/-1;color:#94a3b8;font-size:12px">＋ 사진 넣기로 배경 사진을 넣어두면 여기서 바로 바꿀 수 있어요</div>'
+  function drawPhotos() { drawGrid('__sPhotos', setInfo.photos || [], 'bg', '＋ 사진 넣기로 배경 사진을 넣어두면 여기서 바로 바꿀 수 있어요'); drawGrid('__sShots', setInfo.shots || [], 'shot', '방송 창 위쪽 📸 캡처를 누르면 여기에 들어와요') }
+  function drawGrid(gid, ps, rk, empty) {
+    const w = document.getElementById(gid); if (!w) return
+    w.innerHTML = ps.length ? ps.map((p) => `<div data-ph="${esc(p.id)}" title="${esc(p.name)} — 누르면 방송 배경으로" style="position:relative;cursor:pointer;border-radius:10px;overflow:hidden;border:2px solid ${p.cur ? '#db2777' : '#e5e7eb'};aspect-ratio:1/1;background:#f1f5f9 url('${esc(p.thumb)}') center/cover no-repeat">${setBusy === p.id ? '<div style="position:absolute;inset:0;background:rgba(255,255,255,.7);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800">바꾸는 중…</div>' : ''}${p.cur ? '<div style="position:absolute;left:4px;top:4px;padding:1px 6px;border-radius:6px;background:#db2777;color:#fff;font-size:10px;font-weight:800">적용</div>' : ''}<b data-phdel="${esc(p.id)}" title="지우기" style="position:absolute;right:3px;top:3px;width:20px;height:20px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-size:12px;line-height:20px;text-align:center">×</b><div style="position:absolute;left:0;right:0;bottom:0;padding:2px 5px;background:linear-gradient(transparent,rgba(0,0,0,.6));color:#fff;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.name)}</div></div>`).join('') : `<div style="grid-column:1/-1;color:#94a3b8;font-size:12px">${empty}</div>`
     w.querySelectorAll('[data-ph]').forEach((d) => { d.onclick = (ev) => {
       if (ev.target.dataset.phdel) {
         ev.stopPropagation(); const b = ev.target
@@ -754,7 +778,7 @@
         if (ipc) ipc.send('bcast:bg-del', { id: d.dataset.ph }); return
       }
       if (setBusy) return
-      setBusy = d.dataset.ph; drawPhotos(); setRes('bg', { busy: true })
+      setBusy = d.dataset.ph; setBusyKey = rk; drawPhotos(); setRes(rk, { busy: true })
       if (ipc) ipc.send('bcast:bg-apply', { id: d.dataset.ph })
     } })
   }
@@ -763,11 +787,16 @@
     if (r.busy) { el.style.color = '#64748b'; el.textContent = '⏳ 스푼에 보내는 중…'; return }
     el.style.color = r.ok ? '#16a34a' : '#dc2626'; el.textContent = (r.ok ? '✅ ' : '❌ ') + (r.msg || r.error || (r.ok ? '완료' : '실패'))
   }
-  window.__ediLiveInfo = (r) => { setInfo = r || { photos: [] }; setDraw(false) }
-  window.__ediBgList = (r) => { setInfo.photos = (r && r.photos) || []; drawPhotos(); if (r && r.error) setRes('bg', { error: r.error }) }
+  window.__ediLiveInfo = (r) => { setInfo = r || { photos: [] }; bgSizeOf(setInfo.bg); setDraw(false) }
+  window.__ediBgList = (r) => {
+    setInfo.photos = (r && r.photos) || []; if (r && r.shots) setInfo.shots = r.shots
+    const box = document.getElementById('__ediSettings'), n = box && box.querySelector('#__sShots')
+    if (n && n.previousElementSibling && r && r.shots) { const c = n.previousElementSibling.querySelector('span'); if (c) c.textContent = `${r.shots.length}/10` }
+    drawPhotos(); if (r && r.error) setRes('bg', { error: r.error })
+  }
   window.__ediLiveDone = (r) => {
     if (!r) return
-    if (r.key === 'bg') { setBusy = ''; if (r.photos) setInfo.photos = r.photos; drawPhotos(); setRes('bg', r); if (r.ok && ipc) setTimeout(() => ipc.send('bcast:live-info', {}), 1500); return }
+    if (r.key === 'bg') { setBusy = ''; if (r.photos) setInfo.photos = r.photos; if (r.shots) setInfo.shots = r.shots; drawPhotos(); setRes(setBusyKey, r); if (r.ok && ipc) setTimeout(() => ipc.send('bcast:live-info', {}), 1500); return }
     setRes(r.key, r)
     if (r.ok) { if (r.key === 'title') setInfo.title = document.getElementById('__sTitle') ? document.getElementById('__sTitle').value : setInfo.title; else setInfo.notice = document.getElementById('__sNotice') ? document.getElementById('__sNotice').value : setInfo.notice }
   }
