@@ -550,7 +550,7 @@
       let tab = el
       while (tab.parentElement && /^(실시간 랭킹|컨텐츠)$/.test((tab.parentElement.textContent || '').trim())) tab = tab.parentElement
       // 위쪽 큰 탭만 (청취자 탭 안의 '실시간 랭킹' 버튼은 제외) — 같은 줄에 '받은 아이템'·'보관함' 탭이 있는 것
-      const row = tab.parentElement; if (!row || !/받은 아이템/.test(row.textContent || '') || !/보관함/.test(row.textContent || '')) continue
+      const row = tab.parentElement; if (!row || !/받은 아이템/.test(row.textContent || '') || !/보관함|설정/.test(row.textContent || '')) continue
       if (tab.dataset.ediContents) continue
       tab.dataset.ediContents = '1'; contentsTab = tab
       // 글자(텍스트)만 바꿔요 — 감싸고 있는 칸을 지우면 스푼의 가운데 정렬이 깨져서 글씨가 위로 붙어요
@@ -560,7 +560,22 @@
       // 다른 탭을 누르면 닫기
       ;[...row.children].forEach((sib) => { if (sib !== tab && !sib.dataset.ediOther) { sib.dataset.ediOther = '1'; sib.addEventListener('click', closeContents, true) } })
     }
-    placeContents()
+    patchSetTab()
+    placeContents(); placeSettings()
+  }
+  // ⚙️ '보관함' 탭 → '설정' — 누르면 🖼️ 배경 사진 · ✏️ 방제 · 📢 라이브 공지 바꾸기
+  let setTab = null
+  function patchSetTab() {
+    if (!contentsTab || !contentsTab.isConnected) return
+    const row = contentsTab.parentElement; if (!row) return
+    for (const c of row.children) {
+      if (c === contentsTab || c.dataset.ediSet || !/^(보관함|설정)$/.test((c.textContent || '').trim())) continue
+      c.dataset.ediSet = '1'; setTab = c
+      const tw = document.createTreeWalker(c, NodeFilter.SHOW_TEXT)
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) { if (n.nodeValue.trim() === '보관함') { n.nodeValue = n.nodeValue.replace('보관함', '설정'); break } }
+      c.addEventListener('click', () => { closeContents(); setTimeout(openSettings, 60) }, true)
+      ;[...row.children].forEach((sib) => { if (sib !== c && !sib.dataset.ediSetOther) { sib.dataset.ediSetOther = '1'; sib.addEventListener('click', closeSettings, true) } })
+    }
   }
   function contentsRect() {
     if (!contentsTab || !contentsTab.isConnected) return null
@@ -665,6 +680,96 @@
     out.querySelectorAll('button[data-mid]').forEach((b) => { b.onclick = () => { const n = Number(b.dataset.mid); sendPlay({ act: 'mailbox-show', id: r.mailbox.id, msgId: Number.isFinite(n) ? n : b.dataset.mid }) } })
     // 사연 하나 삭제 — 한 번 누르면 "정말 삭제?"로 바뀌고, 3초 안에 한 번 더 누르면 삭제 (확인 창은 안 띄워요)
     out.querySelectorAll('button[data-del]').forEach((b) => { b.onclick = () => { if (!b.dataset.ok) { b.dataset.ok = '1'; b.textContent = '정말 삭제?'; b.style.background = '#fee2e2'; b.style.color = '#dc2626'; b.style.borderColor = '#fca5a5'; setTimeout(() => { if (b.isConnected) { delete b.dataset.ok; b.textContent = '삭제'; b.style.background = '#fff'; b.style.color = '#64748b'; b.style.borderColor = '#e5e7eb' } }, 3000); return } const n = Number(b.dataset.del); sendPlay({ act: 'mailbox-remove', id: r.mailbox.id, msgId: Number.isFinite(n) ? n : b.dataset.del }) } })
+  }
+  // ⚙️ 방송 설정 패널 — 공식 에디냥 '사진변경'과 같은 기능 (방송 창 DJ 로그인으로 지금 방송을 바로 바꿔요)
+  const SKEY = { title: 'edinyang_saved_titles', welcome_message: 'edinyang_saved_notices' }
+  const sLoad = (k) => { try { const a = JSON.parse(localStorage.getItem(SKEY[k]) || '[]'); return Array.isArray(a) ? a : [] } catch (_) { return [] } }
+  const sSave = (k, a) => { try { localStorage.setItem(SKEY[k], JSON.stringify(a.slice(0, k === 'title' ? 30 : 20))) } catch (_) {} }
+  let setInfo = { photos: [] }, setBusy = ''
+  function closeSettings() { const b = document.getElementById('__ediSettings'); if (b) b.remove() }
+  function placeSettings() {
+    const box = document.getElementById('__ediSettings'); if (!box) return
+    const r = contentsRect(); if (!r) return closeSettings()
+    Object.assign(box.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' })
+    const b = box.getBoundingClientRect(), dx = b.left - r.x, dy = b.top - r.y
+    if (Math.abs(dx) > 1 || Math.abs(dy) > 1) Object.assign(box.style, { left: (r.x - dx) + 'px', top: (r.y - dy) + 'px' })
+  }
+  function openSettings() {
+    if (document.getElementById('__ediSettings')) return
+    const r = contentsRect(); if (!r) return
+    const box = document.createElement('div'); box.id = '__ediSettings'
+    box.style.cssText = 'position:fixed;z-index:5;background:#fff;color:#111;overflow:auto;font:13px/1.5 "Segoe UI","Malgun Gothic",sans-serif'
+    ;(r.col && r.col !== document.documentElement ? r.col : document.body).appendChild(box); placeSettings()
+    setDraw(true)
+    if (ipc) ipc.send('bcast:live-info', {})
+  }
+  const secH = (t, sub) => `<div style="display:flex;align-items:baseline;gap:6px;margin:16px 0 6px"><div style="font-weight:800;font-size:14px">${t}</div>${sub ? `<div style="color:#94a3b8;font-size:11.5px">${sub}</div>` : ''}</div>`
+  const setBtn = (bg, fg, bd) => `padding:7px 12px;border-radius:9px;border:1px solid ${bd || bg};background:${bg};color:${fg};font:inherit;font-weight:800;font-size:12px;cursor:pointer;white-space:nowrap`
+  function setDraw(loading, keep) {
+    const box = document.getElementById('__ediSettings'); if (!box) return
+    const kept = keep && box.querySelector('#__sTitle') ? { t: box.querySelector('#__sTitle').value, n: box.querySelector('#__sNotice').value } : null
+    if (document.activeElement && box.contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName) && !loading) { drawPhotos(); return }
+    const I = setInfo
+    const chips = (k) => sLoad(k).map((t, i) => `<span data-pick="${k}" data-i="${i}" title="${esc(t)}" style="display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:5px 6px 5px 10px;margin:4px 4px 0 0;border-radius:999px;border:1px solid #e5e7eb;background:#f8fafc;font-size:12px;cursor:pointer"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px">${esc(t.replace(/\n/g, ' '))}</span><b data-unsave="${k}" data-i="${i}" title="저장 목록에서 빼기" style="color:#94a3b8;padding:0 4px">×</b></span>`).join('')
+    box.innerHTML = `<div style="display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid #f3f4f6;position:sticky;top:0;background:#fff;z-index:1"><div style="font-weight:800;font-size:15px">⚙️ 방송 설정</div><div style="color:#94a3b8;font-size:11.5px">지금 방송을 바로 바꿔요</div><span id="__sRef" title="새로고침" style="margin-left:auto;font-size:18px;cursor:pointer">↻</span></div>
+      <div style="padding:0 16px 18px">
+        ${loading ? '<div style="color:#64748b;margin-top:12px">⏳ 불러오는 중…</div>' : I.error ? `<div style="margin-top:12px;padding:9px 11px;border-radius:10px;background:#fef2f2;color:#dc2626;font-size:12.5px">❌ ${esc(I.error)}</div>` : ''}
+        ${secH('🖼️ 방송 배경', '사진을 누르면 바로 바뀌어요')}
+        <div style="display:flex;gap:10px;align-items:center"><div style="width:74px;height:74px;border-radius:12px;background:#f1f5f9 center/cover no-repeat;${I.bg ? `background-image:url('${esc(I.bg)}');` : ''}flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:11px">${I.bg ? '' : '없음'}</div><div style="flex:1;min-width:0"><div style="font-size:12px;color:#64748b">지금 배경</div><label style="${setBtn('#db2777', '#fff')};display:inline-block;margin-top:6px">＋ 사진 넣기<input id="__sFile" type="file" accept="image/*" multiple style="display:none"></label></div></div>
+        <div id="__sPhotos" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin-top:10px"></div>
+        <div id="__sRes_bg" style="font-size:12px;margin-top:6px"></div>
+        ${secH('✏️ 방제', '60자')}
+        <input id="__sTitle" maxlength="60" value="${esc(I.title || '')}" placeholder="방송 제목" style="${inp}">
+        <div style="display:flex;gap:6px;margin-top:8px"><button id="__sTitleGo" style="${setBtn('#db2777', '#fff')};flex:1">방제 바꾸기</button><button data-save="title" style="${setBtn('#fff', '#475569', '#d1d5db')}">☆ 저장</button></div>
+        <div>${chips('title')}</div>
+        <div id="__sRes_title" style="font-size:12px;margin-top:6px"></div>
+        ${secH('📢 라이브 공지', '1000자')}
+        <textarea id="__sNotice" maxlength="1000" rows="5" placeholder="라이브 공지" style="${inp};resize:vertical">${esc(I.notice || '')}</textarea>
+        <div style="display:flex;gap:6px;margin-top:8px"><button id="__sNoticeGo" style="${setBtn('#db2777', '#fff')};flex:1">공지 바꾸기</button><button data-save="welcome_message" style="${setBtn('#fff', '#475569', '#d1d5db')}">☆ 저장</button></div>
+        <div>${chips('welcome_message')}</div>
+        <div id="__sRes_welcome_message" style="font-size:12px;margin-top:6px"></div>
+      </div>`
+    if (kept) { box.querySelector('#__sTitle').value = kept.t; box.querySelector('#__sNotice').value = kept.n }
+    drawPhotos()
+    box.querySelector('#__sRef').onclick = () => { setDraw(true); if (ipc) ipc.send('bcast:live-info', {}) }
+    box.querySelector('#__sFile').onchange = (ev) => {
+      const files = [...(ev.target.files || [])].slice(0, 10); ev.target.value = ''
+      files.forEach((f) => { if (f.size > 15 * 1024 * 1024) return setRes('bg', { error: `${f.name} — 사진이 너무 커요` }); const rd = new FileReader(); rd.onload = () => { if (ipc) ipc.send('bcast:bg-add', { name: f.name, data: rd.result }) }; rd.readAsDataURL(f) })
+    }
+    const go = (k, el) => { const v = el.value; if (!v.trim()) return setRes(k, { error: k === 'title' ? '방제를 적어주세요' : '공지를 적어주세요' }); setRes(k, { busy: true }); if (ipc) ipc.send('bcast:live-field', { key: k, value: v }) }
+    box.querySelector('#__sTitleGo').onclick = () => go('title', box.querySelector('#__sTitle'))
+    box.querySelector('#__sNoticeGo').onclick = () => go('welcome_message', box.querySelector('#__sNotice'))
+    box.querySelectorAll('[data-save]').forEach((b) => { b.onclick = () => { const k = b.dataset.save, v = (k === 'title' ? box.querySelector('#__sTitle') : box.querySelector('#__sNotice')).value.trim(); if (!v) return; const a = sLoad(k).filter((x) => x !== v); a.unshift(v); sSave(k, a); setDraw(false, true); setRes(k, { ok: true, msg: '저장했어요 — 아래 목록을 누르면 칸에 들어가요' }) } })
+    box.querySelectorAll('[data-pick]').forEach((c) => { c.onclick = (ev) => { if (ev.target.dataset.unsave) return; const k = c.dataset.pick, v = sLoad(k)[Number(c.dataset.i)]; if (v == null) return; const el = k === 'title' ? box.querySelector('#__sTitle') : box.querySelector('#__sNotice'); el.value = v; el.focus() } })
+    box.querySelectorAll('[data-unsave]').forEach((x) => { x.onclick = (ev) => { ev.stopPropagation(); const k = x.dataset.unsave, a = sLoad(k); a.splice(Number(x.dataset.i), 1); sSave(k, a); setDraw(false, true) } })
+  }
+  function drawPhotos() {
+    const w = document.getElementById('__sPhotos'); if (!w) return
+    const ps = setInfo.photos || []
+    w.innerHTML = ps.length ? ps.map((p) => `<div data-ph="${esc(p.id)}" title="${esc(p.name)} — 누르면 방송 배경으로" style="position:relative;cursor:pointer;border-radius:10px;overflow:hidden;border:2px solid ${p.cur ? '#db2777' : '#e5e7eb'};aspect-ratio:1/1;background:#f1f5f9 url('${esc(p.thumb)}') center/cover no-repeat">${setBusy === p.id ? '<div style="position:absolute;inset:0;background:rgba(255,255,255,.7);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800">바꾸는 중…</div>' : ''}${p.cur ? '<div style="position:absolute;left:4px;top:4px;padding:1px 6px;border-radius:6px;background:#db2777;color:#fff;font-size:10px;font-weight:800">적용</div>' : ''}<b data-phdel="${esc(p.id)}" title="지우기" style="position:absolute;right:3px;top:3px;width:20px;height:20px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-size:12px;line-height:20px;text-align:center">×</b><div style="position:absolute;left:0;right:0;bottom:0;padding:2px 5px;background:linear-gradient(transparent,rgba(0,0,0,.6));color:#fff;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.name)}</div></div>`).join('') : '<div style="grid-column:1/-1;color:#94a3b8;font-size:12px">＋ 사진 넣기로 배경 사진을 넣어두면 여기서 바로 바꿀 수 있어요</div>'
+    w.querySelectorAll('[data-ph]').forEach((d) => { d.onclick = (ev) => {
+      if (ev.target.dataset.phdel) {
+        ev.stopPropagation(); const b = ev.target
+        if (!b.dataset.ok) { b.dataset.ok = '1'; b.style.background = '#dc2626'; b.textContent = '?'; setTimeout(() => { if (b.isConnected) { delete b.dataset.ok; b.style.background = 'rgba(0,0,0,.55)'; b.textContent = '×' } }, 3000); return }
+        if (ipc) ipc.send('bcast:bg-del', { id: d.dataset.ph }); return
+      }
+      if (setBusy) return
+      setBusy = d.dataset.ph; drawPhotos(); setRes('bg', { busy: true })
+      if (ipc) ipc.send('bcast:bg-apply', { id: d.dataset.ph })
+    } })
+  }
+  function setRes(k, r) {
+    const el = document.getElementById('__sRes_' + k); if (!el) return
+    if (r.busy) { el.style.color = '#64748b'; el.textContent = '⏳ 스푼에 보내는 중…'; return }
+    el.style.color = r.ok ? '#16a34a' : '#dc2626'; el.textContent = (r.ok ? '✅ ' : '❌ ') + (r.msg || r.error || (r.ok ? '완료' : '실패'))
+  }
+  window.__ediLiveInfo = (r) => { setInfo = r || { photos: [] }; setDraw(false) }
+  window.__ediBgList = (r) => { setInfo.photos = (r && r.photos) || []; drawPhotos(); if (r && r.error) setRes('bg', { error: r.error }) }
+  window.__ediLiveDone = (r) => {
+    if (!r) return
+    if (r.key === 'bg') { setBusy = ''; if (r.photos) setInfo.photos = r.photos; drawPhotos(); setRes('bg', r); if (r.ok && ipc) setTimeout(() => ipc.send('bcast:live-info', {}), 1500); return }
+    setRes(r.key, r)
+    if (r.ok) { if (r.key === 'title') setInfo.title = document.getElementById('__sTitle') ? document.getElementById('__sTitle').value : setInfo.title; else setInfo.notice = document.getElementById('__sNotice') ? document.getElementById('__sNotice').value : setInfo.notice }
   }
   // ⚡ 퀵 메시지 — 스푼 퀵 메시지(3개)와 따로, 개수 제한 없이 만들어 두고 누르면 DJ 계정으로 채팅
   //    (이 PC에 저장 · 제목 10자 · 내용 200자 — 스푼 퀵 메시지와 같은 길이)

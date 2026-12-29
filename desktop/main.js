@@ -3,7 +3,7 @@
 //  · 창 2 (방송 창): 스푼 웹. 여기서 방송을 켜면 고음질 사운드 엔진(broadcast_inject.js)이 마이크 대신
 //    리버브·EQ·컴프레서·배경음악·효과음이 섞인 소리를 넣는다. (짜잔 에디봇 방송하기와 같은 엔진)
 //  · 에디냥 창의 🎙️ 방송하기 메뉴 → (preload-app.js) → 여기 IPC → 방송 창 엔진(window.__ediAudio) 순서로 조절된다.
-const { app, BrowserWindow, WebContentsView, ipcMain, shell, dialog, desktopCapturer, globalShortcut, Menu, protocol, session, net, clipboard } = require('electron')
+const { app, BrowserWindow, WebContentsView, ipcMain, shell, dialog, desktopCapturer, globalShortcut, Menu, protocol, session, net, clipboard, nativeImage } = require('electron')
 const path = require('path')
 const fs = require('fs')
 const http = require('http')
@@ -802,6 +802,97 @@ ipcMain.on('bcast:play-act', async (e, m) => {
       }
       return done({ error: T === 'poll' ? '투표를 못 열었어요 — 아래 내용을 캡처해서 보내주세요' : '편지함을 못 열었어요 — 아래 내용을 캡처해서 보내주세요', body: log.slice(-6).join('\n') })
     }
+  } catch (err) { done({ error: err.message || String(err) }) }
+})
+
+// ⚙️ 방송 설정 — 🖼️ 배경 사진 · ✏️ 방제 · 📢 라이브 공지 바꾸기 (공식 에디냥 '사진변경'과 같은 순서)
+//    · 방송 창 DJ 스푼 로그인으로 바로 바꿔요 · 다른 칸(태그·방제/공지·배경)은 지금 그대로 두고 그 칸만
+//    · 배경 사진은 이 PC 사용자 폴더 › edinyang-bg 에 보관 (최대 30장)
+const bgDir = () => path.join(app.getPath('userData'), 'edinyang-bg')
+const bgListFile = () => path.join(bgDir(), 'list.json')
+function bgLoad() { try { const a = JSON.parse(fs.readFileSync(bgListFile(), 'utf8')); return Array.isArray(a) ? a : [] } catch (_) { return [] } }
+function bgSave(a) { try { fs.mkdirSync(bgDir(), { recursive: true }); fs.writeFileSync(bgListFile(), JSON.stringify(a)) } catch (_) {} }
+function bgView() { return bgLoad().map((b) => ({ id: b.id, name: b.name, thumb: b.thumb, cur: !!b.cur })) }
+const keepLive = (lv) => { const b = {}; if (lv.title) b.title = lv.title; if (Array.isArray(lv.tags)) b.tags = lv.tags; if (Array.isArray(lv.categories)) b.categories = lv.categories; if (lv.welcome_message != null) b.welcome_message = lv.welcome_message; return b }
+async function liveMine(tok) {
+  const live = await playLive(tok, true)
+  if (!live) { const e = new Error('지금 방송 중이 아니에요 — 방송을 켠 계정으로 방송 창에 로그인해 주세요'); e.noLive = true; throw e }
+  let lv = {}; try { lv = spFirst(await spGetJ(tok, `/lives/${live}/`)) } catch (_) {}
+  return { live, lv }
+}
+async function livePut(tok, live, lv, patch) {
+  let r = await spRaw(tok, 'PUT', `/lives/${live}/`, { ...keepLive(lv), ...patch })
+  if (r.s === 400) r = await spRaw(tok, 'PUT', `/lives/${live}/`, patch) // 다른 칸과 같이 보내서 거절되면 그 칸만
+  if (r.s < 200 || r.s >= 300) { let m = ''; try { const j = JSON.parse(r.t); m = j.detail || j.message || '' } catch (_) {} throw new Error(`스푼이 거절했어요 (${r.s}${m ? ' · ' + m : ''})`) }
+}
+ipcMain.on('bcast:live-info', async (e) => {
+  if (!alive(bcastWin) || e.sender !== bcastWin.webContents) return
+  const out = { photos: bgView() }
+  try {
+    const tok = await spoonToken(); if (!tok) return toSpoon('__ediLiveInfo', { ...out, error: '방송 창에 스푼 로그인이 안 돼 있어요' })
+    const { lv } = await liveMine(tok)
+    toSpoon('__ediLiveInfo', { ...out, ok: true, title: lv.title || '', notice: lv.welcome_message || '', bg: lv.img_url || '' })
+  } catch (err) { toSpoon('__ediLiveInfo', { ...out, error: err.message || String(err) }) }
+})
+ipcMain.on('bcast:live-field', async (e, m) => {
+  if (!alive(bcastWin) || e.sender !== bcastWin.webContents || !m) return
+  const F = { title: ['방제', 60], welcome_message: ['라이브 공지', 1000] }[m.key]
+  if (!F) return
+  const done = (r) => toSpoon('__ediLiveDone', { ...r, key: m.key })
+  try {
+    const value = String(m.value || '').replace(/\r\n/g, '\n').slice(0, F[1])
+    if (!value.trim()) return done({ error: `${F[0]}를 적어주세요` })
+    const tok = await spoonToken(); if (!tok) return done({ error: '방송 창에 스푼 로그인이 안 돼 있어요' })
+    const { live, lv } = await liveMine(tok)
+    await livePut(tok, live, lv, { [m.key]: value })
+    const short = value.length > 24 ? value.slice(0, 24) + '…' : value
+    done({ ok: true, msg: `${F[0]}를 [${short.replace(/\n/g, ' ')}] (으)로 바꿨어요` })
+  } catch (err) { done({ error: err.message || String(err) }) }
+})
+ipcMain.on('bcast:bg-add', (e, m) => {
+  if (!alive(bcastWin) || e.sender !== bcastWin.webContents || !m) return
+  try {
+    const mt = /^data:image\/[a-z+.-]+;base64,([A-Za-z0-9+/=]+)$/.exec(String(m.data || ''))
+    if (!mt) return toSpoon('__ediBgList', { photos: bgView(), error: '사진을 못 읽었어요' })
+    let img = nativeImage.createFromBuffer(Buffer.from(mt[1], 'base64'))
+    if (img.isEmpty()) return toSpoon('__ediBgList', { photos: bgView(), error: '이 사진 형식은 못 써요 (jpg · png 로 해주세요)' })
+    const sz = img.getSize(); if (sz.width > 2000) img = img.resize({ width: 2000, quality: 'best' })
+    const list = bgLoad()
+    if (list.length >= 30) return toSpoon('__ediBgList', { photos: bgView(), error: '사진은 30장까지 보관돼요 — 안 쓰는 사진을 지워 주세요' })
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
+    fs.mkdirSync(bgDir(), { recursive: true })
+    fs.writeFileSync(path.join(bgDir(), id + '.jpg'), img.toJPEG(90))
+    const thumb = 'data:image/jpeg;base64,' + img.resize({ width: 180, quality: 'good' }).toJPEG(80).toString('base64')
+    list.push({ id, name: String(m.name || '사진').replace(/\.[a-z0-9]+$/i, '').slice(0, 30) || '사진', thumb })
+    bgSave(list)
+    toSpoon('__ediBgList', { photos: bgView() })
+  } catch (err) { toSpoon('__ediBgList', { photos: bgView(), error: err.message || String(err) }) }
+})
+ipcMain.on('bcast:bg-del', (e, m) => {
+  if (!alive(bcastWin) || e.sender !== bcastWin.webContents || !m) return
+  const id = String(m.id || ''); if (!/^[a-z0-9]{4,30}$/.test(id)) return
+  bgSave(bgLoad().filter((b) => b.id !== id))
+  try { fs.unlinkSync(path.join(bgDir(), id + '.jpg')) } catch (_) {}
+  toSpoon('__ediBgList', { photos: bgView() })
+})
+ipcMain.on('bcast:bg-apply', async (e, m) => {
+  if (!alive(bcastWin) || e.sender !== bcastWin.webContents || !m) return
+  const done = (r) => toSpoon('__ediLiveDone', { ...r, key: 'bg', photos: bgView() })
+  try {
+    const id = String(m.id || ''); const list = bgLoad(); const it = list.find((b) => b.id === id)
+    if (!it) return done({ error: '없는 사진이에요' })
+    let buf; try { buf = fs.readFileSync(path.join(bgDir(), id + '.jpg')) } catch (_) { return done({ error: '사진 파일이 없어요 — 다시 넣어 주세요' }) }
+    const tok = await spoonToken(); if (!tok) return done({ error: '방송 창에 스푼 로그인이 안 돼 있어요' })
+    const { live, lv } = await liveMine(tok)
+    const urls = spFirst(await spGetJ(tok, '/commons/live/url/'))
+    const up = urls.image || urls.img || null
+    if (!up || !up.url || !up.key) return done({ error: '스푼이 사진 올릴 자리를 안 줬어요' })
+    const ac = new AbortController(); const to = setTimeout(() => ac.abort(), 30000)
+    const put = await net.fetch(up.url, { method: 'PUT', headers: { 'Content-Type': up.content_type || 'image/jpeg' }, body: buf, signal: ac.signal }); clearTimeout(to)
+    if (!put.ok) return done({ error: `사진 올리기 실패 (${put.status})` })
+    await livePut(tok, live, lv, { img_key: up.key })
+    list.forEach((b) => { b.cur = b.id === id }); bgSave(list)
+    done({ ok: true, msg: `방송 배경을 [${it.name}] (으)로 바꿨어요`, photos: bgView() })
   } catch (err) { done({ error: err.message || String(err) }) }
 })
 
