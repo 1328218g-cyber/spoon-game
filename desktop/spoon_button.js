@@ -566,7 +566,7 @@
       let tab = el
       while (tab.parentElement && /^(실시간 랭킹|컨텐츠)$/.test((tab.parentElement.textContent || '').trim())) tab = tab.parentElement
       // 위쪽 큰 탭만 (청취자 탭 안의 '실시간 랭킹' 버튼은 제외) — 같은 줄에 '받은 아이템'·'보관함' 탭이 있는 것
-      const row = tab.parentElement; if (!row || !/받은 아이템/.test(row.textContent || '') || !/보관함|설정/.test(row.textContent || '')) continue
+      const row = tab.parentElement; if (!row || !/받은 아이템/.test(row.textContent || '') || !/보관함/.test(row.textContent || '')) continue
       if (tab.dataset.ediContents) continue
       tab.dataset.ediContents = '1'; contentsTab = tab
       // 글자(텍스트)만 바꿔요 — 감싸고 있는 칸을 지우면 스푼의 가운데 정렬이 깨져서 글씨가 위로 붙어요
@@ -579,19 +579,29 @@
     patchSetTab()
     placeContents(); placeSettings()
   }
-  // ⚙️ '보관함' 탭 → '설정' — 누르면 🖼️ 배경 사진 · ✏️ 방제 · 📢 라이브 공지 바꾸기
+  // ⚙️ '설정' 탭 — 스푼 '보관함' 탭은 그대로 두고, 그 옆에 '설정' 탭을 하나 더 붙여요
+  //   (보관함 탭을 복사해서 글자만 '설정'으로 · 누르면 🖼️ 배경 사진 · 📐 배경 비율 · 📸 선물 스샷 · ✏️ 방제 · 📢 라이브 공지)
   let setTab = null
+  function setTabOn(on) { if (setTab) setTab.style.boxShadow = on ? 'inset 0 -2px 0 #ff5a00' : '' }
   function patchSetTab() {
     if (!contentsTab || !contentsTab.isConnected) return
     const row = contentsTab.parentElement; if (!row) return
-    for (const c of row.children) {
-      if (c === contentsTab || c.dataset.ediSet || !/^(보관함|설정)$/.test((c.textContent || '').trim())) continue
-      c.dataset.ediSet = '1'; setTab = c
-      const tw = document.createTreeWalker(c, NodeFilter.SHOW_TEXT)
-      for (let n = tw.nextNode(); n; n = tw.nextNode()) { if (n.nodeValue.trim() === '보관함') { n.nodeValue = n.nodeValue.replace('보관함', '설정'); break } }
-      c.addEventListener('click', () => { closeContents(); setTimeout(openSettings, 60) }, true)
-      ;[...row.children].forEach((sib) => { if (sib !== c && !sib.dataset.ediSetOther) { sib.dataset.ediSetOther = '1'; sib.addEventListener('click', closeSettings, true) } })
-    }
+    if (setTab && setTab.isConnected && setTab.parentElement === row) return
+    const keep = [...row.children].find((c) => c !== contentsTab && !c.dataset.ediSetClone && /^보관함$/.test((c.textContent || '').trim()))
+    if (!keep) return
+    // 다른 탭(받은 아이템)의 모양을 빌려와서 '눌리지 않은 탭' 모양으로
+    const plain = [...row.children].find((c) => c !== contentsTab && c !== keep && !c.dataset.ediSetClone && /받은 아이템/.test(c.textContent || '')) || keep
+    const t = keep.cloneNode(true)
+    t.className = plain.className
+    t.removeAttribute('id'); t.removeAttribute('aria-selected'); t.removeAttribute('href')
+    t.dataset.ediSetClone = '1'; delete t.dataset.ediOther; delete t.dataset.ediSetOther
+    const tw = document.createTreeWalker(t, NodeFilter.SHOW_TEXT)
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) { if (n.nodeValue.trim() === '보관함') { n.nodeValue = n.nodeValue.replace('보관함', '설정'); break } }
+    t.style.cursor = 'pointer'
+    t.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); closeContents(); setTabOn(true); setTimeout(openSettings, 60) }, true)
+    keep.after(t); setTab = t
+    // 스푼 탭들(컨텐츠·받은 아이템·보관함)을 누르면 설정 닫기
+    ;[...row.children].forEach((sib) => { if (sib !== t && !sib.dataset.ediSetOther) { sib.dataset.ediSetOther = '1'; sib.addEventListener('click', () => { closeSettings() }, true) } })
   }
   function contentsRect() {
     if (!contentsTab || !contentsTab.isConnected) return null
@@ -702,7 +712,7 @@
   const sLoad = (k) => { try { const a = JSON.parse(localStorage.getItem(SKEY[k]) || '[]'); return Array.isArray(a) ? a : [] } catch (_) { return [] } }
   const sSave = (k, a) => { try { localStorage.setItem(SKEY[k], JSON.stringify(a.slice(0, k === 'title' ? 30 : 20))) } catch (_) {} }
   let setInfo = { photos: [], shots: [] }, setBusy = '', setBusyKey = 'bg'
-  function closeSettings() { const b = document.getElementById('__ediSettings'); if (b) b.remove() }
+  function closeSettings() { const b = document.getElementById('__ediSettings'); if (b) b.remove(); setTabOn(false) }
   function placeSettings() {
     const box = document.getElementById('__ediSettings'); if (!box) return
     const r = contentsRect(); if (!r) return closeSettings()
