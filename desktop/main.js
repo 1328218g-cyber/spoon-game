@@ -91,7 +91,7 @@ function trackWin(key, w) {
   if (!alive(w)) return
   lockedWins.set(key, w)
   let applying = false
-  const apply = () => { if (applying) return; applying = true; try { winApply(key, w) } finally { setTimeout(() => { applying = false }, 300) } }
+  const apply = () => { if (applying || !alive(w)) return; applying = true; try { winApply(key, w) } finally { setTimeout(() => { applying = false }, 300) } }
   if (winLock.on) {
     if (winLock.wins[key] && winLock.wins[key].max) w.once('ready-to-show', () => apply())
     setTimeout(() => { if (winLock.wins[key]) apply(); else winSnap(key, w) }, 50)
@@ -100,7 +100,7 @@ function trackWin(key, w) {
   w.on('restore', () => { if (winLock.on) setTimeout(apply, 60) })
   // 작업표시줄에서 다시 눌러 앞으로 올 때도 한 번 더 맞춘다 (restore 신호가 안 오는 경우 대비)
   const recheck = () => {
-    if (!winLock.on || applying || w.isMinimized() || w.isFullScreen()) return
+    if (!winLock.on || applying || !alive(w) || w.isMinimized() || w.isFullScreen()) return // (닫힌 창이면 그만 — 창을 닫을 때 뜨던 오류)
     const s = winLock.wins[key]; if (!s) return
     const b = w.getBounds()
     if (s.max ? !w.isMaximized() : (w.isMaximized() || b.width !== s.width || b.height !== s.height)) apply()
