@@ -6821,16 +6821,18 @@ function recordLiveRankHistory(djId, lr, djTag) {
 // 선물을 받으면 오늘 날짜의 스푼 로그에 유저별로 누적 기록하고, 실시간 확인용 "최근 1일 선물 내역"에도 남긴다.
 function recordDashboardSpoon(djId, settings, nickname, tag, amount, comboCount, sticker) {
   if (!isModuleOn(settings, 'dashboard', djId)) return
-  // 대시보드는 통계용이라 굳이 고유닉 조회를 기다릴 필요 없이, 기본은 닉네임을 키로 바로 기록한다.
-  // (닉네임이 없는 예외적인 경우에만 고유닉으로 대체)
-  const key = nickname ? String(nickname).trim() : (tag ? String(tag).trim().toLowerCase() : null)
+  // 고유닉이 있으면 고유닉으로 기록해요 — 닉네임을 바꾸거나 띄어쓰기만 달라도 같은 사람으로 모이게
+  // (고유닉을 모를 때만 닉네임으로 · 예전 닉네임 기록은 대시보드 화면에서 같은 사람끼리 합쳐서 보여줘요)
+  const tg = tag ? String(tag).trim().replace(/^@/, '').toLowerCase() : ''
+  const key = tg || (nickname ? String(nickname).trim() : null)
   if (!key) return
   const dash = getDashboardData(djId, settings)
   const today = todayKST()
   if (!dash.spoonLog[today]) dash.spoonLog[today] = { total: 0, byUser: {} }
   const entry = dash.spoonLog[today]
   if (!entry.byUser[key]) entry.byUser[key] = { nickname, amount: 0, count: 0 }
-  entry.byUser[key].nickname = nickname
+  entry.byUser[key].nickname = nickname || entry.byUser[key].nickname || key
+  if (tg) entry.byUser[key].tag = tg
   entry.byUser[key].amount += amount
   entry.byUser[key].count += Math.max(1, Number(comboCount) || 1)
   entry.total = (entry.total || 0) + amount
@@ -22401,13 +22403,15 @@ app.post('/dashboard/spoon', auth.requireAuth, (req, res) => {
   const { date, tag, nickname, amount } = req.body || {}
   const amt = Number(amount) || 0
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.json({ success: false, error: '날짜 형식이 올바르지 않아요' })
-  const key = String(tag || nickname || '').trim().replace(/^@/, '')
+  const tg = String(tag || '').trim().replace(/^@/, '').toLowerCase()
+  const key = tg || String(nickname || '').trim()
   const nick = String(nickname || key || '').trim()
   if (!key || !nick || amt <= 0) return res.json({ success: false, error: '고유닉/닉네임/스푼 개수를 모두 입력해주세요' })
   if (!dash.spoonLog[date]) dash.spoonLog[date] = { total: 0, byUser: {} }
   const entry = dash.spoonLog[date]
   if (!entry.byUser[key]) entry.byUser[key] = { nickname: nick, amount: 0, count: 0 }
   entry.byUser[key].nickname = nick
+  if (tg) entry.byUser[key].tag = tg
   entry.byUser[key].amount += amt
   entry.byUser[key].count += 1
   entry.total = (entry.total || 0) + amt

@@ -16692,8 +16692,8 @@ function renderDashboardStats(){
 
   // 오늘의 MVP
   const today=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
-  const todayByUser=(dashData.spoonLog[today]&&dashData.spoonLog[today].byUser)||{};
-  const todaySorted=Object.entries(todayByUser).map(([tag,info])=>[tag,info]).sort((a,b)=>(b[1].amount||0)-(a[1].amount||0));
+  const todayByUser=dashUsers(d=>d===today); // (같은 사람 합쳐서)
+  const todaySorted=Object.entries(todayByUser).sort((a,b)=>(b[1].amount||0)-(a[1].amount||0));
   if(todaySorted.length){
     set('dashMvpName',todaySorted[0][1].nickname||todaySorted[0][0]);
     set('dashMvpSpoon',(todaySorted[0][1].amount||0).toLocaleString('ko-KR')+' 스푼');
@@ -16703,14 +16703,7 @@ function renderDashboardStats(){
   }
 
   // 랭킹 상위5 (이번 달 기준)
-  const monthRank={};
-  Object.entries(dashData.spoonLog).forEach(([date,entry])=>{
-    if(!date.startsWith(ymNow))return;
-    Object.entries(entry.byUser||{}).forEach(([tag,info])=>{
-      if(!monthRank[tag])monthRank[tag]={nickname:info.nickname||tag,total:0};
-      monthRank[tag].total+=(info.amount||0);
-    });
-  });
+  const monthRank=dashUsers(d=>d.startsWith(ymNow));
   const rankSorted=Object.entries(monthRank).sort((a,b)=>b[1].total-a[1].total).slice(0,5);
   const rankWrap=document.getElementById('dashRankList');
   if(rankWrap){
@@ -16803,16 +16796,30 @@ function renderDashCalendar(){
   renderDashMvpStats();
 }
 
-function renderDashMvpStats(){
-  const ym=`${dashCalYear}-${String(dashCalMonth+1).padStart(2,'0')}`;
-  const monthUsers={};
-  Object.entries(dashData.spoonLog).forEach(([date,entry])=>{
-    if(!date.startsWith(ym))return;
-    Object.entries(entry.byUser||{}).forEach(([tag,info])=>{
-      if(!monthUsers[tag])monthUsers[tag]={nickname:info.nickname||tag,total:0};
-      monthUsers[tag].total+=(info.amount||0);
+// 👥 같은 사람 합치기 — 고유닉이 있으면 고유닉으로, 예전 닉네임 기록은 같은 닉네임(띄어쓰기·대소문자 무시)의 고유닉으로 모아요
+//   (예전엔 닉네임으로 기록해서 '제이네 멜로 J°' / '제이네 멜로J°' 처럼 띄어쓰기만 달라도 두 사람으로 나왔어요)
+const dashNorm=(t)=>String(t||'').replace(/\s+/g,'').toLowerCase();
+function dashUsers(dateOk){
+  const nickTag={};
+  (dashData.recentGifts||[]).forEach(g=>{ if(g&&g.tag&&g.nickname) nickTag[dashNorm(g.nickname)]=String(g.tag).toLowerCase(); });
+  Object.values(dashData.spoonLog||{}).forEach(e=>Object.values((e&&e.byUser)||{}).forEach(i=>{ if(i&&i.tag&&i.nickname) nickTag[dashNorm(i.nickname)]=i.tag; }));
+  const out={};
+  Object.keys(dashData.spoonLog||{}).sort().forEach(date=>{
+    if(!dateOk(date)) return;
+    const entry=dashData.spoonLog[date]||{};
+    Object.entries(entry.byUser||{}).forEach(([key,info])=>{
+      const tag=info.tag||nickTag[dashNorm(info.nickname||key)]||'';
+      const g=tag?'t:'+tag:'n:'+dashNorm(info.nickname||key);
+      if(!out[g]) out[g]={nickname:info.nickname||key,tag,total:0,amount:0,count:0};
+      const u=out[g]; u.nickname=info.nickname||u.nickname; if(tag) u.tag=tag;
+      u.total+=(info.amount||0); u.amount+=(info.amount||0); u.count+=(info.count||1);
     });
   });
+  return out;
+}
+function renderDashMvpStats(){
+  const ym=`${dashCalYear}-${String(dashCalMonth+1).padStart(2,'0')}`;
+  const monthUsers=dashUsers(d=>d.startsWith(ym));
 
   const monthMvpList=document.getElementById('dashMonthMvpList');
   if(monthMvpList){
@@ -16829,18 +16836,8 @@ function renderDashMvpStats(){
   if(weeklyGrid){
     let html='';
     for(let w=1;w<=4;w++){
-      const weekUsers={};
       const startDay=(w-1)*7+1, endDay=w===4?31:w*7;
-      Object.entries(dashData.spoonLog).forEach(([date,entry])=>{
-        if(!date.startsWith(ym))return;
-        const day=parseInt(date.split('-')[2]);
-        if(day>=startDay&&day<=endDay){
-          Object.entries(entry.byUser||{}).forEach(([tag,info])=>{
-            if(!weekUsers[tag])weekUsers[tag]={nickname:info.nickname||tag,total:0};
-            weekUsers[tag].total+=(info.amount||0);
-          });
-        }
-      });
+      const weekUsers=dashUsers(date=>{ if(!date.startsWith(ym))return false; const day=parseInt(date.split('-')[2]); return day>=startDay&&day<=endDay; });
       const sortedWeek=Object.entries(weekUsers).sort((a,b)=>b[1].total-a[1].total).slice(0,3);
       html+=`<div onclick="showWeeklyMvpDetail(${w})" style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px;cursor:pointer">
         <div style="font-size:12px;font-weight:800;color:var(--accent);border-bottom:1px dashed var(--border);padding-bottom:4px;margin-bottom:4px;display:flex;justify-content:space-between">
@@ -16894,21 +16891,9 @@ function showSpoonDayDetail(dateStr){
 function showWeeklyMvpDetail(weekNum){
   dashRemoveModal('dashWeekModal');
   const ym=`${dashCalYear}-${String(dashCalMonth+1).padStart(2,'0')}`;
-  const weekUsers={};
   const startDay=(weekNum-1)*7+1, endDay=weekNum===4?31:weekNum*7;
-  let totalSpoon=0;
-  Object.entries(dashData.spoonLog).forEach(([date,entry])=>{
-    if(!date.startsWith(ym))return;
-    const day=parseInt(date.split('-')[2]);
-    if(day>=startDay&&day<=endDay){
-      Object.entries(entry.byUser||{}).forEach(([tag,info])=>{
-        if(!weekUsers[tag])weekUsers[tag]={nickname:info.nickname||tag,amount:0,count:0};
-        weekUsers[tag].amount+=(info.amount||0);
-        weekUsers[tag].count+=(info.count||1);
-        totalSpoon+=(info.amount||0);
-      });
-    }
-  });
+  const weekUsers=dashUsers(date=>{ if(!date.startsWith(ym))return false; const day=parseInt(date.split('-')[2]); return day>=startDay&&day<=endDay; });
+  let totalSpoon=0; Object.values(weekUsers).forEach(u=>{ totalSpoon+=u.amount; });
   const sortedList=Object.entries(weekUsers).sort((a,b)=>b[1].amount-a[1].amount);
   let listHtml=sortedList.length?sortedList.map(([tag,info],idx)=>{
     const medal=idx===0?'🥇':idx===1?'🥈':idx===2?'🥉':(idx+1)+'.';
@@ -16917,7 +16902,7 @@ function showWeeklyMvpDetail(weekNum){
       <div style="font-size:${idx<3?'20px':'14px'};font-weight:800;min-width:30px;text-align:center">${medal}</div>
       <div style="flex:1;min-width:0">
         <div style="font-weight:700">${escapeHtml(info.nickname)}</div>
-        <div class="hint" style="margin:0">@${escapeHtml(tag)} · ${info.count}회 선물 · ${pct}%</div>
+        <div class="hint" style="margin:0">${info.tag?'@'+escapeHtml(info.tag)+' · ':''}${info.count}회 선물 · ${pct}%</div>
       </div>
       <div style="text-align:right">
         <div style="font-weight:800;color:var(--accent2)">${info.amount.toLocaleString('ko-KR')}</div>
